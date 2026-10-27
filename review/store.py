@@ -1,4 +1,5 @@
-"""What the agent does with a review: decisions, ticked actions, audit trail.
+"""What the agent does with a review: decisions, ticked actions, audit trail,
+and the cases agents added to the queue themselves.
 
 The review itself is never stored — it is recomputed from the sources, so it
 always reflects the current data and rules. What is stored is what a human
@@ -12,6 +13,7 @@ SQLite: one file, no server, enough for a review team's volume.
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -49,6 +51,13 @@ CREATE TABLE IF NOT EXISTS action_states (
     actor TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (case_id, action_key)
+);
+CREATE TABLE IF NOT EXISTS added_cases (
+    case_id TEXT PRIMARY KEY,
+    case_json TEXT NOT NULL,
+    assignments_json TEXT NOT NULL,
+    added_by TEXT NOT NULL,
+    added_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS audit (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -155,6 +164,42 @@ class Store:
                 (case_id, limit),
             ).fetchall()
         return [dict(r) for r in rows]
+
+    # --- Cases added from the console --------------------------------------
+    # Their PDFs live next to the database, one folder per case.
+
+    def uploads(self, case_id: str) -> Path:
+        return self.path.parent / "uploads" / case_id
+
+    def add_case(self, case: dict, assignments: list[dict], files: dict[str, bytes], actor: str) -> None:
+        case_id = case["case_id"]
+        folder = self.uploads(case_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        for name, body in files.items():
+            (folder / name).write_bytes(body)
+        with self._db() as db:
+            db.execute(
+                "INSERT INTO added_cases VALUES (?, ?, ?, ?, ?)",
+                (case_id, json.dumps(case), json.dumps(assignments), actor, now()),
+            )
+            self._audit(db, case_id, actor, "case_added", f"Dossier ajouté à la file avec {len(files)} PDF")
+
+    def added_cases(self) -> list[dict]:
+        with self._db() as db:
+            rows = db.execute("SELECT case_id, added_by, added_at FROM added_cases ORDER BY added_at").fetchall()
+        return [dict(r) for r in rows]
+
+    def added_case(self, case_id: str) -> tuple[dict, list[dict]] | None:
+        with self._db() as db:
+            row = db.execute("SELECT * FROM added_cases WHERE case_id = ?", (case_id,)).fetchone()
+        return (json.loads(row["case_json"]), json.loads(row["assignments_json"])) if row else None
+
+    def remove_case(self, case_id: str, actor: str) -> None:
+        """The case leaves the queue; its decisions and audit trail stay, as an audit trail must."""
+        with self._db() as db:
+            db.execute("DELETE FROM added_cases WHERE case_id = ?", (case_id,))
+            self._audit(db, case_id, actor, "case_removed", "Dossier retiré de la file")
+        shutil.rmtree(self.uploads(case_id), ignore_errors=True)
 
     def log(self, case_id: str, actor: str, event: str, detail: str) -> None:
         with self._db() as db:
