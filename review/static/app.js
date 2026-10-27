@@ -87,7 +87,7 @@ function renderSidebar() {
       <span class="q-tags"><span class="pill ${tone}">${label}</span>${q.critical ? `<span class="pill bad">${q.critical} critique${q.critical > 1 ? 's' : ''}</span>` : ''}${decided}</span>
     </a>`;
   }).join('');
-  $('#side-sandbox').toggleAttribute('aria-current', state.view?.kind === 'sandbox');
+  $('#side-sandbox').toggleAttribute('aria-current', state.view?.kind?.startsWith('sandbox'));
   if (state.me) {
     $('#who').textContent = state.me.user;
     $('#avatar').textContent = state.me.user.slice(0, 2);
@@ -99,7 +99,8 @@ function renderSidebar() {
 async function route() {
   const [, page, id, tab] = location.hash.split('/');
   if (page === 'case' && id) await openCase(id, tab || 'synthese');
-  else if (page === 'tester') sandbox();
+  else if (page === 'tester' && id === 'resultat') showSimResult();
+  else if (page === 'tester') await sandbox();
   else showQueue();
   renderSidebar();
 }
@@ -180,7 +181,7 @@ function renderCase() {
         </div>
       </div>
       <div class="head-actions">
-        ${sim ? '' : `<a class="btn" href="/note/${r.case_id}" target="_blank" rel="noopener">⎙ Note de revue</a>`}
+        ${sim ? '<a class="btn" href="#/tester">← Modifier le dossier</a>' : `<a class="btn" href="/note/${r.case_id}" target="_blank" rel="noopener">⎙ Note de revue</a>`}
         <button class="btn primary" id="open-assistant" ${state.me?.assistant ? '' : 'disabled title="Assistant indisponible : aucune clé de modèle configurée"'}>✦ Assistant</button>
       </div>
     </div>
@@ -538,97 +539,441 @@ async function askAssistant(question) {
   if (chatKey() === key) renderAssistant();
 }
 
-// --- Sandbox -------------------------------------------------------------------------
-const SAMPLE = { id: 'CR-303', files: ['CR-303_bulletin_08.pdf', 'CR-303_bulletin_09.pdf', 'CR-303_releve_bancaire.pdf'] };
-let attached = [];
+// --- Sandbox: a guided form over the two FinNova payloads -------------------------------
+// The form edits state.draft.case and state.draft.rows, which keep the exact shape of the two
+// API resources; the JSON mode shows the same objects. Derived fields (budget snapshot,
+// attribution signals) are computed on submit, so the agent only types what a human knows.
 
-function sandbox() {
+const SAMPLE = { id: 'CR-303', files: ['CR-303_bulletin_08.pdf', 'CR-303_bulletin_09.pdf', 'CR-303_releve_bancaire.pdf'] };
+const COMMITMENT_TYPES = { consumer_credit: 'Crédit à la consommation', credit_card: 'Carte de crédit', car_loan: 'Crédit auto', mortgage: 'Crédit hypothécaire' };
+const today = () => new Date().toISOString().slice(0, 10);
+const num = v => Number(String(v).replace(',', '.')) || 0;
+
+const WHAT_IFS = [
+  ['Loyer + 150 €', d => { d.case.budget.housing_eur = num(d.case.budget.housing_eur) + 150; }],
+  ['Mensualité − 20 %', d => { d.case.loan.monthly_instalment_eur = Math.round(num(d.case.loan.monthly_instalment_eur) * 0.8); }],
+  ['Durée 72 mois', d => { d.case.loan.term_months = 72; }],
+  ['Nouveau crédit de 250 €/mois', d => {
+    d.case.commitments.items.push({ id: `COM-${d.case.commitments.items.length + 1}`, applicant_id: d.case.applicants[0].id, type: 'car_loan', monthly_instalment_eur: 250, status: 'active', started_at: today() });
+  }],
+  ['Retirer les primes', d => { d.rows = d.rows.filter(r => !/PRIME|BONUS|EXCEPTIONNEL/i.test(r.payment_label)); }],
+];
+
+function ibanValid(iban) {
+  const s = (iban || '').replace(/\s/g, '').toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{8,30}$/.test(s)) return false;
+  const digits = (s.slice(4) + s.slice(0, 4)).replace(/[A-Z]/g, c => String(c.charCodeAt(0) - 55));
+  return BigInt(digits) % 97n === 1n;
+}
+
+function guessType(name) {
+  const n = name.toLowerCase();
+  if (/bulletin|paie|salaire|payslip/.test(n)) return 'payslip';
+  if (/releve|relevé|extrait|statement|banque/.test(n)) return 'bank_statement';
+  if (/attestation|employeur|certificat/.test(n)) return 'employer_certificate';
+  if (/loyer|bail|logement|rent/.test(n)) return 'housing_notice';
+  return 'payslip';
+}
+
+function guessApplicant(name, applicants) {
+  const n = name.toLowerCase();
+  return (applicants.find(a => a.name && a.name.toLowerCase().split(/\s+/).some(part => part.length > 2 && n.includes(part))) ?? applicants[0]).id;
+}
+
+function blankCase() {
+  return {
+    case_id: 'SIM-001', status: 'manual_review', created_at: today(), purpose: '',
+    loan: { amount_eur: 10000, term_months: 36, monthly_instalment_eur: 300 },
+    applicants: [{ id: 'AP-1', role: 'primary', name: '', declared_net_monthly_income_eur: 0, declared_employer: '', primary_iban: '' }],
+    employments: [{ applicant_id: 'AP-1', employer_name: '', known_salary_payers: [], employment_type: 'permanent', declared_start_date: '', information_source: 'sandbox', last_updated_at: today() }],
+    budget: { calculated_at: today(), income_eur: 0, housing_eur: 700, household_essential_eur: 450, existing_credit_instalments_eur: 0, new_credit_instalment_eur: 300, remaining_living_eur: 0, threshold_eur: 1000, meets_budget_rule: false, source: 'sandbox' },
+    commitments: { as_of: today(), items: [] }, notes: [], documents: [],
+  };
+}
+
+async function loadTemplate(name) {
+  const draft = { template: name, files: {}, mode: state.draft?.mode ?? 'form' };
+  if (name === 'sample') {
+    const base = `/samples/${SAMPLE.id}/`;
+    [draft.case, draft.rows] = await Promise.all([api(base + 'case.json'), api(base + 'income_assignments.json')]);
+    for (const f of SAMPLE.files) draft.files[f] = new File([await (await fetch(base + f)).blob()], f, { type: 'application/pdf' });
+  } else if (name === 'blank') {
+    draft.case = blankCase(); draft.rows = [];
+  } else {
+    const raw = await api(`/api/cases/${name}/raw`);
+    draft.case = raw.case; draft.rows = raw.income_assignments;
+    draft.case.case_id = `${name}-SIM`;
+  }
+  state.draft = draft;
+}
+
+async function sandbox() {
   state.view = { kind: 'sandbox-form' };
   setAssistant(false);
+  if (!state.draft) {
+    $('#main').innerHTML = '<div class="loading">Préparation du dossier d\'exemple…</div>';
+    await loadTemplate('sample');
+  }
+  renderSandbox();
+}
+
+function setPath(obj, path, value) {
+  const keys = path.split('.');
+  const last = keys.pop();
+  const target = keys.reduce((o, k) => o[k], obj);
+  target[last] = value;
+}
+
+function field(label, path, value, { type = 'text', step, hint, attrs = '' } = {}) {
+  return `<label class="field"><span>${label}</span>
+    <input type="${type}" data-path="${path}" value="${esc(value ?? '')}" ${step ? `step="${step}"` : ''} ${attrs}>
+    ${hint ? `<small>${hint}</small>` : ''}</label>`;
+}
+
+function applicantOptions(selected) {
+  return state.draft.case.applicants.map(a => `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${esc(a.name || a.id)}</option>`).join('');
+}
+
+function renderSandbox() {
+  const d = state.draft, c = d.case;
+  const starts = [
+    ['sample', `${SAMPLE.id} · dossier sain`, 'Nouveau dossier jamais vu par l\'outil, PDF compris. Doit passer sans faux positif.'],
+    ...state.queue.map(q => [q.case_id, `${q.case_id} · ${q.applicants.join(' & ')}`, 'Copie modifiable du dossier, avec ses PDF d\'origine.']),
+    ['blank', 'Dossier vierge', 'Saisissez vos propres données et déposez vos PDF.'],
+  ];
+  const docsAttached = c.documents.filter(doc => d.files[doc.filename]).length;
+
   $('#main').innerHTML = `
     <div class="crumbs"><a href="#/">File de revue</a> / Tester un dossier</div>
-    <h1 class="page-title">Tester un dossier</h1>
-    <p class="page-sub">Collez un dossier au format des deux API FinNova et joignez ses PDF. Une pièce non jointe reprend le PDF fourni du même nom :
-      modifier seulement le JSON suffit pour un « et si ». Les PDF inconnus sont lus par ${esc(state.me?.assistant ?? 'le modèle')}.</p>
-    <section class="card" style="margin-top:18px">
-      <div class="sandbox-bar" style="margin-top:0">
-        <label>Partir de <select id="tpl">
-          <option value="sample">${SAMPLE.id} · nouveau dossier d'exemple</option>
-          ${state.queue.map(q => `<option value="${q.case_id}">${q.case_id} · ${q.applicants.map(esc).join(' & ')}</option>`).join('')}
-        </select></label>
-        <a id="dl" class="meta" href="#">Télécharger les fichiers de l'exemple</a>
+    <div class="case-head">
+      <div>
+        <h1 class="page-title">Tester un dossier</h1>
+        <p class="page-sub">Modifiez un dossier ou créez le vôtre, déposez des PDF, puis lancez la revue. Rien n'est enregistré dans la file.</p>
       </div>
-      <div class="sandbox-grid">
-        <label>Dossier <code>GET /cases/{id}</code><textarea id="case-json" spellcheck="false"></textarea></label>
-        <label>Attributions <code>GET /cases/{id}/income-assignments</code><textarea id="rows-json" spellcheck="false"></textarea></label>
+      <div class="segmented" role="group" aria-label="Mode d'édition">
+        <button data-mode="form" aria-pressed="${d.mode === 'form'}">Formulaire</button>
+        <button data-mode="json" aria-pressed="${d.mode === 'json'}">JSON</button>
       </div>
-      <div class="dropzone" id="drop" style="margin-top:14px">
-        <label class="btn file">＋ Joindre des PDF<input id="pdfs" type="file" accept="application/pdf" multiple></label>
-        <span class="muted" style="font-size:13px">ou glissez-les ici</span>
-        <div id="attached" class="chips"></div>
-        <button id="run" class="btn primary" style="margin-left:auto">Analyser le dossier</button>
-      </div>
-      <p id="sandbox-error" class="error" role="alert" style="margin-top:10px"></p>
-    </section>`;
+    </div>
 
-  const tpl = $('#tpl');
-  const showAttached = () => {
-    $('#attached').innerHTML = attached.map((f, i) => `<span class="chip">${esc(f.name)}<button class="x" data-i="${i}" aria-label="Retirer ${esc(f.name)}">×</button></span>`).join('');
-    $$('#attached .x').forEach(b => b.onclick = () => { attached.splice(+b.dataset.i, 1); showAttached(); });
+    <h2 class="section" style="margin-top:20px">1 · Point de départ</h2>
+    <div class="start-cards">${starts.map(([key, title, text]) => `
+      <button class="card start" data-template="${key}" aria-pressed="${d.template === key}"><b>${esc(title)}</b><span>${esc(text)}</span></button>`).join('')}
+    </div>
+
+    <h2 class="section" style="margin-top:22px">2 · Et si… <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">un clic modifie le dossier</span></h2>
+    <div class="suggestions">${WHAT_IFS.map(([label], i) => `<button data-whatif="${i}">${label}</button>`).join('')}</div>
+
+    <h2 class="section" style="margin-top:22px">3 · Le dossier</h2>
+    <div id="editor"></div>
+
+    <div class="runbar card">
+      <span class="meta"><b>${esc(c.case_id)}</b> · ${c.applicants.length} demandeur${c.applicants.length > 1 ? 's' : ''} · ${d.rows.length} versement${d.rows.length > 1 ? 's' : ''} · ${c.documents.length} pièce${c.documents.length > 1 ? 's' : ''} dont ${docsAttached} jointe${docsAttached > 1 ? 's' : ''}</span>
+      <p id="sandbox-error" class="error" role="alert"></p>
+      <button id="run" class="btn primary">Lancer la revue →</button>
+    </div>`;
+
+  $$('[data-template]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await loadTemplate(b.dataset.template); } catch (e) { toast(e.message); }
+    renderSandbox();
+  });
+  $$('[data-whatif]').forEach(b => b.onclick = () => {
+    if (!syncJson()) return;
+    const [label, apply] = WHAT_IFS[+b.dataset.whatif];
+    apply(state.draft); renderSandbox(); toast(`Appliqué : ${label}`);
+  });
+  $$('.segmented button').forEach(b => b.onclick = () => {
+    if (!syncJson()) return;
+    state.draft.mode = b.dataset.mode; renderSandbox();
+  });
+  $('#run').onclick = runSandbox;
+  d.mode === 'json' ? renderJsonEditor($('#editor')) : renderForm($('#editor'));
+}
+
+// In JSON mode the textareas are the source of truth until we leave them.
+function syncJson() {
+  if (state.draft.mode !== 'json') return true;
+  try {
+    state.draft.case = JSON.parse($('#case-json').value);
+    state.draft.rows = JSON.parse($('#rows-json').value);
+    return true;
+  } catch (e) {
+    $('#sandbox-error').textContent = 'JSON invalide : ' + e.message;
+    return false;
+  }
+}
+
+function renderJsonEditor(root) {
+  root.innerHTML = `<div class="sandbox-grid">
+    <label>Dossier <code>GET /cases/{id}</code><textarea id="case-json" spellcheck="false">${esc(JSON.stringify(state.draft.case, null, 2))}</textarea></label>
+    <label>Attributions <code>GET /cases/{id}/income-assignments</code><textarea id="rows-json" spellcheck="false">${esc(JSON.stringify(state.draft.rows, null, 2))}</textarea></label>
+  </div>${documentsCard()}`;
+  wireDocuments(root);
+}
+
+function renderForm(root) {
+  const c = state.draft.case;
+  root.innerHTML = `<div class="form-grid">
+    <section class="card form-section">
+      <h3>Crédit demandé</h3>
+      <div class="fields">
+        ${field('Référence', 'case_id', c.case_id)}
+        ${field('Objet', 'purpose', c.purpose, { attrs: 'placeholder="Ex. : véhicule, travaux…"' })}
+        ${field('Montant (€)', 'loan.amount_eur', c.loan.amount_eur, { type: 'number', step: 100 })}
+        ${field('Durée (mois)', 'loan.term_months', c.loan.term_months, { type: 'number', step: 1 })}
+        ${field('Mensualité (€)', 'loan.monthly_instalment_eur', c.loan.monthly_instalment_eur, { type: 'number', step: 10 })}
+      </div>
+    </section>
+    <section class="card form-section">
+      <h3>Budget du ménage</h3>
+      <div class="fields">
+        ${field('Logement (€/mois)', 'budget.housing_eur', c.budget.housing_eur, { type: 'number', step: 10, hint: 'Loyer ou crédit immobilier, compté une fois par ménage.' })}
+        ${field('Dépenses essentielles (€/mois)', 'budget.household_essential_eur', c.budget.household_essential_eur, { type: 'number', step: 10 })}
+      </div>
+      <h3 style="margin-top:16px">Crédits en cours</h3>
+      <div id="commitments">${c.commitments.items.map((it, i) => `
+        <div class="line-row">
+          <select data-commit="${i}" data-key="applicant_id" aria-label="Demandeur">${applicantOptions(it.applicant_id)}</select>
+          <select data-commit="${i}" data-key="type" aria-label="Type">${Object.entries(COMMITMENT_TYPES).map(([k, v]) => `<option value="${k}" ${k === it.type ? 'selected' : ''}>${v}</option>`).join('')}</select>
+          <input type="number" step="10" data-commit="${i}" data-key="monthly_instalment_eur" value="${it.monthly_instalment_eur}" aria-label="Mensualité">
+          <button class="icon-del" data-del-commit="${i}" aria-label="Supprimer">×</button>
+        </div>`).join('') || '<p class="meta">Aucun crédit en cours.</p>'}</div>
+      <button class="btn small" id="add-commit">＋ Ajouter un crédit</button>
+    </section>
+  </div>
+
+  <section class="card form-section" style="margin-top:16px">
+    <h3>Demandeurs</h3>
+    <div class="applicants">${c.applicants.map((a, i) => {
+      const iban = a.primary_iban, ok = ibanValid(iban);
+      return `<div class="applicant-card">
+        <div class="applicant-top"><b>${i === 0 ? 'Demandeur principal' : 'Co-demandeur'}</b>${i > 0 ? `<button class="icon-del" data-del-applicant="${i}" aria-label="Retirer le co-demandeur">×</button>` : ''}</div>
+        <div class="fields">
+          ${field('Nom', `applicants.${i}.name`, a.name)}
+          ${field('Revenu net déclaré (€/mois)', `applicants.${i}.declared_net_monthly_income_eur`, a.declared_net_monthly_income_eur, { type: 'number', step: 10 })}
+          ${field('Employeur', `applicants.${i}.declared_employer`, a.declared_employer, { attrs: `data-employer="${i}"` })}
+          ${field('IBAN principal', `applicants.${i}.primary_iban`, iban, {
+            hint: iban ? (ok ? '<span style="color:var(--ok)">✓ Clé de contrôle valide</span>' : '<span style="color:var(--bad)">✕ Clé de contrôle invalide</span>') : 'Ex. : BE46 0631 2345 6789',
+            attrs: `data-iban="${i}"` })}
+        </div></div>`;
+    }).join('')}</div>
+    ${c.applicants.length < 2 ? '<button class="btn small" id="add-applicant">＋ Ajouter un co-demandeur</button>' : ''}
+  </section>
+
+  <section class="card form-section" style="margin-top:16px">
+    <h3>Versements reçus <span class="muted" style="font-weight:400;font-size:13px">ce que la banque voit arriver sur les comptes</span></h3>
+    <div class="scroll"><table class="data rows-table">
+      <thead><tr><th>Demandeur</th><th>Mois</th><th>Montant (€)</th><th>Libellé</th><th>Payeur</th><th></th></tr></thead>
+      <tbody>${state.draft.rows.map((r, i) => `<tr>
+        <td><select data-row="${i}" data-key="applicant_id" aria-label="Demandeur">${applicantOptions(r.applicant_id)}</select></td>
+        <td><input type="month" data-row="${i}" data-key="month" value="${esc(r.month)}" aria-label="Mois"></td>
+        <td><input type="number" step="10" data-row="${i}" data-key="amount_eur" value="${r.amount_eur}" aria-label="Montant"></td>
+        <td><input type="text" data-row="${i}" data-key="payment_label" value="${esc(r.payment_label)}" aria-label="Libellé"></td>
+        <td><input type="text" data-row="${i}" data-key="payer_name" value="${esc(r.payer_name)}" aria-label="Payeur"></td>
+        <td><button class="icon-del" data-del-row="${i}" aria-label="Supprimer">×</button></td></tr>`).join('')
+        || '<tr><td colspan="6" class="meta">Aucun versement : ajoutez au moins un salaire par demandeur.</td></tr>'}</tbody>
+    </table></div>
+    <div class="chips" style="margin-top:10px">${c.applicants.map((a, i) => `
+      <button class="btn small" data-add-salary="${i}">＋ Salaire de ${esc(a.name || a.id)}</button>
+      <button class="btn small" data-add-bonus="${i}">＋ Prime</button>`).join('')}
+      <button class="btn small" data-add-other>＋ Virement privé</button>
+    </div>
+    <p class="meta" style="margin:8px 0 0">Le score et les signaux d'attribution sont calculés à l'envoi : payeur connu de l'employeur, compte principal, libellé de salaire.</p>
+  </section>
+  ${documentsCard()}`;
+
+  // Plain fields: write through to the draft without re-rendering (keeps focus).
+  $$('[data-path]', root).forEach(input => input.oninput = () => {
+    setPath(state.draft.case, input.dataset.path, input.type === 'number' ? num(input.value) : input.value);
+    if (input.dataset.employer) {
+      const i = +input.dataset.employer, a = c.applicants[i];
+      const emp = c.employments.find(e => e.applicant_id === a.id);
+      if (emp) { emp.employer_name = input.value; emp.known_salary_payers = [input.value, ...emp.known_salary_payers.slice(1).filter(p => p !== input.value)]; }
+    }
+    if (input.dataset.iban) {
+      const ok = ibanValid(input.value);
+      input.nextElementSibling.innerHTML = input.value ? (ok ? '<span style="color:var(--ok)">✓ Clé de contrôle valide</span>' : '<span style="color:var(--bad)">✕ Clé de contrôle invalide</span>') : '';
+    }
+  });
+  $$('[data-commit]', root).forEach(el => el.oninput = () => {
+    c.commitments.items[+el.dataset.commit][el.dataset.key] = el.type === 'number' ? num(el.value) : el.value;
+  });
+  $$('[data-row]', root).forEach(el => el.oninput = () => {
+    state.draft.rows[+el.dataset.row][el.dataset.key] = el.type === 'number' ? num(el.value) : el.value;
+  });
+  const rerender = () => renderSandbox();
+  $$('[data-del-commit]', root).forEach(b => b.onclick = () => { c.commitments.items.splice(+b.dataset.delCommit, 1); rerender(); });
+  $$('[data-del-row]', root).forEach(b => b.onclick = () => { state.draft.rows.splice(+b.dataset.delRow, 1); rerender(); });
+  $$('[data-del-applicant]', root).forEach(b => b.onclick = () => {
+    const gone = c.applicants.splice(+b.dataset.delApplicant, 1)[0];
+    c.employments = c.employments.filter(e => e.applicant_id !== gone.id);
+    state.draft.rows = state.draft.rows.filter(r => r.applicant_id !== gone.id);
+    c.commitments.items = c.commitments.items.filter(it => it.applicant_id !== gone.id);
+    c.documents.forEach(doc => { if (doc.applicant_id === gone.id) doc.applicant_id = c.applicants[0].id; });
+    rerender();
+  });
+  $('#add-commit', root).onclick = () => {
+    c.commitments.items.push({ id: `COM-${Date.now() % 100000}`, applicant_id: c.applicants[0].id, type: 'consumer_credit', monthly_instalment_eur: 100, status: 'active', started_at: today() });
+    rerender();
   };
-  const addFiles = files => {
-    for (const f of files) if (f.type === 'application/pdf' || f.name.endsWith('.pdf')) { attached = attached.filter(a => a.name !== f.name); attached.push(f); }
-    showAttached();
+  $('#add-applicant', root)?.addEventListener('click', () => {
+    const id = `AP-${Date.now() % 100000}`;
+    c.applicants.push({ id, role: 'co_applicant', name: '', declared_net_monthly_income_eur: 0, declared_employer: '', primary_iban: '' });
+    c.employments.push({ applicant_id: id, employer_name: '', known_salary_payers: [], employment_type: 'permanent', declared_start_date: '', information_source: 'sandbox', last_updated_at: today() });
+    rerender();
+  });
+  const nextMonth = applicantId => {
+    const months = state.draft.rows.filter(r => r.applicant_id === applicantId).map(r => r.month).sort();
+    if (!months.length) { const d = new Date(); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); }
+    const [y, m] = months.at(-1).split('-').map(Number);
+    return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
   };
-  const loadTemplate = async () => {
-    attached = [];
-    const sample = tpl.value === 'sample', base = `/samples/${SAMPLE.id}/`;
-    $('#dl').style.display = sample ? '' : 'none';
-    const [caseData, rows] = sample
-      ? await Promise.all([api(base + 'case.json'), api(base + 'income_assignments.json')])
-      : await api(`/api/cases/${tpl.value}/raw`).then(d => [d.case, d.income_assignments]);
-    $('#case-json').value = JSON.stringify(caseData, null, 2);
-    $('#rows-json').value = JSON.stringify(rows, null, 2);
-    if (sample) attached = await Promise.all(SAMPLE.files.map(async name => new File([await (await fetch(base + name)).blob()], name, { type: 'application/pdf' })));
-    showAttached();
-  };
-  tpl.onchange = loadTemplate;
-  $('#dl').onclick = e => {
-    e.preventDefault();
-    ['case.json', 'income_assignments.json', ...SAMPLE.files].forEach(name => {
-      const a = document.createElement('a'); a.href = `/samples/${SAMPLE.id}/${name}`; a.download = name; a.click();
+  const addRow = (a, kind) => {
+    const month = kind === 'bonus' ? (state.draft.rows.filter(r => r.applicant_id === a.id).map(r => r.month).sort().at(-1) ?? nextMonth(a.id)) : nextMonth(a.id);
+    const employer = a.declared_employer || 'Employeur';
+    state.draft.rows.push({
+      applicant_id: a.id, month,
+      amount_eur: kind === 'salary' ? (a.declared_net_monthly_income_eur || 2000) : kind === 'bonus' ? 300 : 500,
+      payment_label: kind === 'salary' ? `${employer.toUpperCase()} SALAIRE ${month.slice(5)}` : kind === 'bonus' ? `${employer.toUpperCase()} PRIME` : 'VIREMENT FAMILLE',
+      payer_name: kind === 'other' ? 'Private Transfer' : employer,
     });
+    rerender();
   };
-  $('#pdfs').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
-  const drop = $('#drop');
+  $$('[data-add-salary]', root).forEach(b => b.onclick = () => addRow(c.applicants[+b.dataset.addSalary], 'salary'));
+  $$('[data-add-bonus]', root).forEach(b => b.onclick = () => addRow(c.applicants[+b.dataset.addBonus], 'bonus'));
+  $('[data-add-other]', root).onclick = () => addRow(c.applicants.at(-1), 'other');
+  wireDocuments(root);
+}
+
+function documentsCard() {
+  const d = state.draft, c = d.case;
+  const bundled = d.template !== 'blank' && d.template !== 'sample';
+  return `<section class="card form-section" style="margin-top:16px">
+    <h3>Pièces justificatives</h3>
+    <div class="dropzone big" id="drop">
+      <div><b>Déposez vos PDF ici</b><br><span class="meta">Type et demandeur sont devinés d'après le nom du fichier, vous pouvez les corriger.
+        Les PDF inconnus sont lus par ${esc(state.me?.assistant ?? 'le modèle')} en quelques secondes.</span></div>
+      <label class="btn file">Choisir des fichiers<input id="pdfs" type="file" accept="application/pdf" multiple></label>
+    </div>
+    <div class="doc-rows">${c.documents.map((doc, i) => {
+      const file = d.files[doc.filename];
+      const status = file ? ['PDF joint', 'ok'] : bundled ? ["PDF d'origine", 'neutral'] : ['PDF manquant', 'warn'];
+      return `<div class="line-row doc-row">
+        <span class="fn" title="${esc(doc.filename)}">${esc(doc.filename)}</span>
+        <select data-doc="${i}" data-key="type" aria-label="Type">${Object.entries(DOC_TYPES).map(([k, v]) => `<option value="${k}" ${k === doc.type ? 'selected' : ''}>${v}</option>`).join('')}</select>
+        <select data-doc="${i}" data-key="applicant_id" aria-label="Demandeur">${applicantOptions(doc.applicant_id)}</select>
+        <span class="pill ${status[1]}">${status[0]}</span>
+        <button class="icon-del" data-del-doc="${i}" aria-label="Retirer">×</button>
+      </div>`;
+    }).join('') || '<p class="meta">Aucune pièce. Sans pièce, la revue porte sur les seuls flux et le budget.</p>'}</div>
+  </section>`;
+}
+
+function wireDocuments(root) {
+  const d = state.draft, c = d.case;
+  const add = files => {
+    if (!syncJson()) return;
+    for (const f of files) {
+      if (!(f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'))) { toast(`${f.name} n'est pas un PDF`); continue; }
+      d.files[f.name] = f;
+      if (!c.documents.some(doc => doc.filename === f.name)) {
+        c.documents.push({ id: `DOC-${c.documents.length + 1}`, filename: f.name, type: guessType(f.name), applicant_id: guessApplicant(f.name, c.applicants) });
+      }
+    }
+    renderSandbox();
+  };
+  $('#pdfs', root).onchange = e => { add(e.target.files); e.target.value = ''; };
+  const drop = $('#drop', root);
   drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = () => drop.classList.remove('over');
-  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); add(e.dataTransfer.files); };
+  $$('[data-doc]', root).forEach(el => el.onchange = () => { c.documents[+el.dataset.doc][el.dataset.key] = el.value; });
+  $$('[data-del-doc]', root).forEach(b => b.onclick = () => {
+    if (!syncJson()) return;
+    const [doc] = c.documents.splice(+b.dataset.delDoc, 1);
+    delete d.files[doc.filename];
+    renderSandbox();
+  });
+}
 
-  $('#run').onclick = async () => {
-    const btn = $('#run'), err = $('#sandbox-error');
-    err.textContent = '';
-    let caseData;
-    try { caseData = JSON.parse($('#case-json').value); JSON.parse($('#rows-json').value); }
-    catch (e) { err.textContent = 'JSON invalide : ' + e.message; return; }
-    const form = new FormData();
-    form.append('case', $('#case-json').value);
-    form.append('income_assignments', $('#rows-json').value);
-    attached.forEach(f => form.append('files', f));
-    btn.disabled = true; btn.textContent = 'Lecture des pièces…';
-    try {
-      const review = await api('/api/reviews', { method: 'POST', body: form });
-      state.view = {
-        kind: 'sandbox', review, tab: 'synthese', loan: caseData.loan,
-        doc: review.documents.find(d => d.reliability !== 'consistent')?.document_id ?? review.documents[0]?.document_id,
-        uploads: Object.fromEntries(attached.map(f => [f.name, URL.createObjectURL(f)])),
-      };
-      renderCase(); renderSidebar(); scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (e) {
-      err.textContent = e.message; btn.disabled = false; btn.textContent = 'Analyser le dossier';
-    }
-  };
-  loadTemplate();
+// Fill what the API would have computed, from what the agent typed.
+function normalise(draft) {
+  const c = structuredClone(draft.case);
+  const rows = structuredClone(draft.rows);
+  const sum = xs => xs.reduce((a, b) => a + num(b), 0);
+  c.applicants.forEach((a, i) => { a.role = i === 0 ? 'primary' : 'co_applicant'; a.primary_iban = (a.primary_iban || '').replace(/\s/g, '').toUpperCase(); });
+  const income = sum(c.applicants.map(a => a.declared_net_monthly_income_eur));
+  const credits = sum(c.commitments.items.filter(it => it.status !== 'closed').map(it => it.monthly_instalment_eur));
+  const [maxAmount, maxTerm, low, high] = c.applicants.length > 1 ? [25000, 60, 1450, 1650] : [15000, 48, 1000, 1150];
+  const threshold = num(c.loan.amount_eur) <= maxAmount && num(c.loan.term_months) <= maxTerm ? low : high;
+  const remaining = income - num(c.budget.housing_eur) - num(c.budget.household_essential_eur) - credits - num(c.loan.monthly_instalment_eur);
+  Object.assign(c.budget, {
+    income_eur: income, existing_credit_instalments_eur: credits, new_credit_instalment_eur: num(c.loan.monthly_instalment_eur),
+    remaining_living_eur: remaining, threshold_eur: threshold, meets_budget_rule: remaining >= threshold,
+  });
+  rows.forEach((r, i) => {
+    const a = c.applicants.find(x => x.id === r.applicant_id) ?? c.applicants[0];
+    const emp = c.employments.find(e => e.applicant_id === a.id);
+    const payers = [...(emp?.known_salary_payers ?? []), a.declared_employer].filter(Boolean).map(p => p.toLowerCase());
+    const matches = payers.includes((r.payer_name || '').toLowerCase());
+    const salaryLike = /SALAIRE|PAIE|PAYROLL|PRIME|BONUS/i.test(r.payment_label || '');
+    Object.assign(r, {
+      assignment_id: r.assignment_id || `AS-SIM-${i + 1}`, payment_reference: r.payment_reference || `TX-SIM-${i + 1}`,
+      currency: 'EUR', applicant_id: a.id, credited_account_iban: r.credited_account_iban || a.primary_iban,
+      income_type_candidate: 'salary', amount_eur: num(r.amount_eur),
+      confidence: r.confidence ?? (matches ? 0.95 : salaryLike ? 0.5 : 0.25),
+      signals: r.signals ?? { matches_declared_employer: matches, credited_to_primary_account: true, salary_like_label: salaryLike },
+    });
+  });
+  return { c, rows };
+}
+
+function validate(c, rows) {
+  const problems = [];
+  if (!c.case_id?.trim()) problems.push('la référence du dossier');
+  c.applicants.forEach((a, i) => {
+    const who = i === 0 ? 'demandeur principal' : 'co-demandeur';
+    if (!a.name?.trim()) problems.push(`le nom du ${who}`);
+    if (!a.primary_iban) problems.push(`l'IBAN du ${who}`);
+  });
+  if (num(c.loan.amount_eur) <= 0 || num(c.loan.term_months) <= 0) problems.push('le montant et la durée du crédit');
+  rows.forEach((r, i) => { if (!/^\d{4}-\d{2}$/.test(r.month || '')) problems.push(`le mois du versement n°${i + 1}`); });
+  return problems;
+}
+
+async function runSandbox() {
+  if (!syncJson()) return;
+  const err = $('#sandbox-error'), btn = $('#run');
+  const { c, rows } = normalise(state.draft);
+  const problems = validate(c, rows);
+  if (problems.length) { err.textContent = 'À compléter : ' + problems.join(', ') + '.'; return; }
+  err.textContent = '';
+  const form = new FormData();
+  form.append('case', JSON.stringify(c));
+  form.append('income_assignments', JSON.stringify(rows));
+  const files = c.documents.map(doc => state.draft.files[doc.filename]).filter(Boolean);
+  files.forEach(f => form.append('files', f));
+  btn.disabled = true;
+  btn.textContent = files.length ? `Lecture de ${files.length} pièce${files.length > 1 ? 's' : ''}…` : 'Revue en cours…';
+  try {
+    const review = await api('/api/reviews', { method: 'POST', body: form });
+    state.lastSim = {
+      kind: 'sandbox', review, tab: 'synthese', loan: c.loan,
+      doc: review.documents.find(x => x.reliability !== 'consistent')?.document_id ?? review.documents[0]?.document_id,
+      uploads: Object.fromEntries(files.map(f => [f.name, URL.createObjectURL(f)])),
+    };
+    location.hash = '#/tester/resultat';
+  } catch (e) {
+    err.textContent = e.message; btn.disabled = false; btn.textContent = 'Lancer la revue →';
+  }
+}
+
+function showSimResult() {
+  if (!state.lastSim) return sandbox();
+  state.view = state.lastSim;
+  renderCase();
+  scrollTo({ top: 0 });
 }
 
 // --- Boot ------------------------------------------------------------------------------
