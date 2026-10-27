@@ -1,0 +1,474 @@
+{
+  "as_of_date": "2026-10-21",
+  "disclaimer": "Jeu de données entièrement fictif. Aucune règle bancaire réelle.",
+  "cases": {
+    "CR-101": {
+      "case_id": "CR-101",
+      "status": "manual_review",
+      "created_at": "2026-09-12",
+      "purpose": "Équipement du logement",
+      "loan": {
+        "amount_eur": 12000,
+        "term_months": 36,
+        "monthly_instalment_eur": 390
+      },
+      "applicants": [
+        {
+          "id": "AP-101",
+          "role": "primary",
+          "name": "Camille Moreau",
+          "declared_net_monthly_income_eur": 2650,
+          "declared_employer": "Atelier Nord SRL",
+          "primary_iban": "BE68539007547034"
+        }
+      ],
+      "employments": [
+        {
+          "applicant_id": "AP-101",
+          "employer_name": "Atelier Nord SRL",
+          "known_salary_payers": [
+            "Atelier Nord SRL"
+          ],
+          "employment_type": "permanent",
+          "declared_start_date": "2023-04-03",
+          "information_source": "applicant_declaration_and_internal_aliases",
+          "last_updated_at": "2026-09-12"
+        }
+      ],
+      "budget": {
+        "calculated_at": "2026-09-15",
+        "income_eur": 2650,
+        "housing_eur": 600,
+        "household_essential_eur": 450,
+        "existing_credit_instalments_eur": 180,
+        "new_credit_instalment_eur": 390,
+        "remaining_living_eur": 1030,
+        "threshold_eur": 1000,
+        "meets_budget_rule": true,
+        "source": "declarations_and_previous_snapshot"
+      },
+      "commitments": {
+        "as_of": "2026-09-15",
+        "items": [
+          {
+            "id": "COM-A1",
+            "applicant_id": "AP-101",
+            "type": "consumer_credit",
+            "monthly_instalment_eur": 180,
+            "status": "active",
+            "started_at": "2024-05-01"
+          }
+        ]
+      },
+      "notes": [
+        {
+          "created_at": "2026-10-02",
+          "author": "Customer Operations",
+          "text": "Client a indiqué un changement de loyer. Vérification à réaliser avant clôture de la revue."
+        }
+      ],
+      "documents": [
+        {
+          "id": "DOC-A-08",
+          "filename": "CR-101_bulletin_aout.pdf",
+          "type": "payslip",
+          "applicant_id": "AP-101"
+        },
+        {
+          "id": "DOC-A-09",
+          "filename": "CR-101_bulletin_septembre.pdf",
+          "type": "payslip",
+          "applicant_id": "AP-101"
+        },
+        {
+          "id": "DOC-A-L",
+          "filename": "CR-101_loyer_octobre.pdf",
+          "type": "housing_notice",
+          "applicant_id": "AP-101"
+        }
+      ],
+      "income_assignments": [
+        {
+          "assignment_id": "AS-TX-A-071",
+          "applicant_id": "AP-101",
+          "month": "2026-07",
+          "amount_eur": 1700,
+          "currency": "EUR",
+          "payment_reference": "TX-A-071",
+          "payment_label": "ATELIER NORD PAIE 07 PART1",
+          "payer_name": "Atelier Nord SRL",
+          "credited_account_iban": "BE68539007547034",
+          "income_type_candidate": "salary",
+          "confidence": 0.97,
+          "signals": {
+            "matches_declared_employer": true,
+            "credited_to_primary_account": true,
+            "salary_like_label": true
+          }
+        },
+        {
+          "assignment_id": "AS-TX-A-072",
+          "applicant_id": "AP-101",
+          "month": "2026-07",
+          "amount_eur": 620,
+          "currency": "EUR",
+          "payment_reference": "TX-A-072",
+          "payment_label": "ATELIER NORD PAIE 07 SOLDE",
+          "payer_name": "Atelier Nord SRL",
+          "credited_account_iban": "BE68539007547034",
+          "income_type_candidate": "salary",
+          "confidence": 0.92,
+          "signals": {
+            "matches_declared_employer": true,
+            "credited_to_primary_account": true,
+            "salary_like_label": true
+          }
+        },
+        {
+          "assignment_id": "AS-TX-A-081",
+          "applicant_id": "AP-101",
+          "month": "2026-08",
+          "amount_eur": 2320,
+          "currency": "EUR",
+          "payment_reference": "TX-A-081",
+          "payment_label": "ATELIER NORD SALAIRE 08",
+          "payer_name": "Atelier Nord SRL",
+          "credited_account_iban": "BE68539007547034",
+          "income_type_candidate": "salary",
+          "confidence": 0.98,
+          "signals": {
+            "matches_declared_employer": true,
+            "credited_to_primary_account": true,
+            "salary_like_label": true
+          }
+        },
+        {
+          "assignment_id": "AS-TX-A-091",
+          "applicant_id": "AP-101",
+          "month": "2026-09",
+          "amount_eur": 1700,
+          "currency": "EUR",
+          "payment_reference": "TX-A-091",
+          "payment_label": "ATELIER NORD PAIE 09 PART1",
+          "payer_name": "Atelier Nord SRL",
+          "credited_account_iban": "BE68539007547034",
+          "income_type_candidate": "salary",
+          "confidence": 0.97,
+          "signals": {
+            "matches_declared_employer": true,
+            "credited_to_primary_account": true,
+            "salary_like_label": true
+          }
+        },
+        {
+          "assignment_id": "AS-TX-A-092",
+          "applicant_id": "AP-101",
+          "month": "2026-09",
+          "amount_eur": 620,
+          "currency": "EUR",
+          "payment_reference": "TX-A-092",
+          "payment_label": "ATELIER NORD PAIE 09 SOLDE",
+          "payer_name": "Atelier Nord SRL",
+          "credited_account_iban": "BE68539007547034",
+          "income_type_candidate": "salary",
+          "confidence": 0.92,
+          "signals": {
+            "matches_declared_employer": true,
+            "credited_to_primary_account": true,
+            "salary_like_label": true
+          }
+        },
+        {
+          "assignment_id": "AS-TX-A-093",
+          "applicant_id": "AP-101",
+          "month": "2026-09",
+          "amount_eur": 330,
+          "currency": "EUR",
+          "payment_reference": "TX-A-093",
+          "payment_label": "ATELIER NORD PRIME SEPT",
+          "payer_name": "Atelier Nord SRL",
+          "credited_account_iban": "BE68539007547034",
+          "income_type_candidate": "salary",
+          "confidence": 0.99,
+          "signals": {
+            "matches_declared_employer": true,
+            "credited_to_primary_account": true,
+            "salary_like_label": true
+          }
+        }
+      ]
+    },
+    "CR-202": {
+      "case_id": "CR-202",
+      "status": "manual_review",
+      "created_at": "2026-09-22",
+      "purpose": "Véhicule familial",
+      "loan": {
+        "amount_eur": 24000,
+        "term_months": 60,
+        "monthly_instalment_eur": 480
+      },
+      "applicants": [
+        {
+          "id": "AP-202-A",
+          "role": "primary",
+          "name": "Thomas Bernard",
+          "declared_net_monthly_income_eur": 2850,
+          "declared_employer": "Orion Logistics SRL",
+          "primary_iban": "BE57539007547135"
+        },
+        {
+          "id": "AP-202-B",
+          "role": "co_applicant",
+          "name": "Nora Petit",
+          "declared_net_monthly_income_eur": 1950,
+          "declared_employer": "Azur Services SA",
+          "primary_iban": "BE46539007547236"
+        }
+      ],
+      "employments": [
+        {
+          "applicant_id": "AP-202-A",
+          "employer_name": "Orion Logistics SRL",
+          "known_salary_payers": [
+            "Orion Logistics SRL"
+          ],
+          "employment_type": "permanent",
+          "declared_start_date": "2022-06-01",
+          "information_source": "applicant_declaration_and_internal_aliases",
+          "last_updated_at": "2026-09-22"
+        },
+        {
+          "applicant_id": "AP-202-B",
+          "employer_name": "Azur Services SA",
+          "known_salary_payers": [
+            "Azur Services SA",
+            "Azur Payroll Services"
+          ],
+          "employment_type": "permanent",
+          "declared_start_date": "2024-02-01",
+          "information_source": "applicant_declaration_and_internal_aliases",
+          "last_updated_at": "2026-09-22"
+        }
+      ],
+      "budget": {
+        "calculated_at": "2026-09-25",
+        "income_eur": 4800,
+        "housing_eur": 950,
+        "household_essential_eur": 850,
+        "existing_credit_instalments_eur": 410,
+        "new_credit_instalment_eur": 480,
+        "remaining_living_eur": 2110,
+        "threshold_eur": 1450,
+        "meets_budget_rule": true,
+        "source": "declarations_and_previous_snapshot"
+      },
+      "commitments": {
+        "as_of": "2026-08-31",
+        "items": [
+          {
+            "id": "COM-B1",
+            "applicant_id": "AP-202-A",
+            "type": "consumer_credit",
+            "monthly_instalment_eur": 260,
+            "status": "active",
+            "started_at": "2023-09-01"
+          },
+          {
+            "id": "COM-B2",
+            "applicant_id": "AP-202-B",
+            "type": "credit_card",
+            "monthly_instalment_eur": 150,
+            "status": "active",
+            "started_at": "2025-01-01"
+          }
+        ]
+      },
+      "notes": [
+        {
+          "created_at": "2026-10-15",
+          "author": "Customer Operations",
+          "text": "Attestation complémentaire transmise par le ménage ; vérification avec les autres pièces en attente."
+        }
+      ],
+      "documents": [
+        {
+          "id": "DOC-B1-08",
+          "filename": "CR-202_bulletin_Thomas_aout.pdf",
+          "type": "payslip",
+          "applicant_id": "AP-202-A"
+        },
+        {
+          "id": "DOC-B1-09",
+          "filename": "CR-202_bulletin_Thomas_septembre.pdf",
+          "type": "payslip",
+          "applicant_id": "AP-202-A"
+        },
+        {
+          "id": "DOC-B2-09",
+          "filename": "CR-202_bulletin_Nora_septembre.pdf",
+          "type": "payslip",
+          "applicant_id": "AP-202-B"
+        },
+        {
+          "id": "DOC-B-ATT",
+          "filename": "CR-202_attestation_employeur.pdf",
+          "type": "employer_certificate",
+          "applicant_id": "AP-202-B"
+        },
+        {
+          "id": "DOC-B-REL",
+          "filename": "CR-202_releve_bancaire.pdf",
+          "type": "bank_statement",
+          "applicant_id": "AP-202-B"
+        }
+      ],
+      "income_assignments": [
+        {
+          "assignment_id": "AS-TX-B1-07",
+          "applicant_id": "AP-202-A",
+          "month": "2026-07",
+          "amount_eur": 2600,
+          "currency": "EUR",
+          "payment_reference": "TX-B1-07",
+          "payment_label": "ORION LOGISTICS SALAIRE 07",
+          "payer_name": "Orion Logistics SRL",
+          "credited_account_iban": "BE57539007547135",
+          "income_type_candidate": "salary",
+          "confidence": 0.97,
+          "signals": {
+            "matches_declared_employer": true,
+            "credited_to_primary_account": true,
+            "salary_like_label": true
+          }
+        },
+        {
+          "assignment_id": "AS-TX-B1-08",
+          "applicant_id": "AP-202-A",
+          "month": "2026-08",
+          "amount_eur": 2600,
+          "currency": "EUR",
+          "payment_reference": "TX-B1-08",
+          "payment_label": "ORION LOGISTICS SALAIRE 08",
+          "payer_name": "Orion Logistics SRL",
+          "credited_account_iban": "BE57539007547135",
+          "income_type_candidate": "salary",
+          "confidence": 0.97,
+          "signals": {
+            "matches_declared_employer": true,
+            "credited_to_primary_account": true,
+            "salary_like_label": true
+          }
+        },
+        {
+          "assignment_id": "AS-TX-B1-09",
+          "applicant_id": "AP-202-A",
+          "month": "2026-09",
+          "amount_eur": 2600,
+          "currency": "EUR",
+          "payment_reference": "TX-B1-09",
+          "payment_label": "ORION LOGISTICS SALAIRE 09",
+          "payer_name": "Orion Logistics SRL",
+          "credited_account_iban": "BE57539007547135",
+          "income_type_candidate": "salary",
+          "confidence": 0.97,
+          "signals": {
+            "matches_declared_employer": true,
+            "credited_to_primary_account": true,
+            "salary_like_label": true
+          }
+        },
+        {
+          "assignment_id": "AS-TX-B1-BON",
+          "applicant_id": "AP-202-A",
+          "month": "2026-09",
+          "amount_eur": 250,
+          "currency": "EUR",
+          "payment_reference": "TX-B1-BON",
+          "payment_label": "ORION LOGISTICS PRIME EXCEPTIONNELLE",
+          "payer_name": "Orion Logistics SRL",
+          "credited_account_iban": "BE57539007547135",
+          "income_type_candidate": "salary",
+          "confidence": 0.99,
+          "signals": {
+            "matches_declared_employer": true,
+            "credited_to_primary_account": true,
+            "salary_like_label": true
+          }
+        },
+        {
+          "assignment_id": "AS-TX-B2-07",
+          "applicant_id": "AP-202-B",
+          "month": "2026-07",
+          "amount_eur": 1950,
+          "currency": "EUR",
+          "payment_reference": "TX-B2-07",
+          "payment_label": "AZUR PAYROLL 07",
+          "payer_name": "Azur Payroll Services",
+          "credited_account_iban": "BE46539007547236",
+          "income_type_candidate": "salary",
+          "confidence": 0.88,
+          "signals": {
+            "matches_declared_employer": true,
+            "credited_to_primary_account": true,
+            "salary_like_label": true
+          }
+        },
+        {
+          "assignment_id": "AS-TX-B2-08",
+          "applicant_id": "AP-202-B",
+          "month": "2026-08",
+          "amount_eur": 1950,
+          "currency": "EUR",
+          "payment_reference": "TX-B2-08",
+          "payment_label": "AZUR PAYROLL 08",
+          "payer_name": "Azur Payroll Services",
+          "credited_account_iban": "BE46539007547236",
+          "income_type_candidate": "salary",
+          "confidence": 0.91,
+          "signals": {
+            "matches_declared_employer": true,
+            "credited_to_primary_account": true,
+            "salary_like_label": true
+          }
+        },
+        {
+          "assignment_id": "AS-TX-B2-09",
+          "applicant_id": "AP-202-B",
+          "month": "2026-09",
+          "amount_eur": 1950,
+          "currency": "EUR",
+          "payment_reference": "TX-B2-09",
+          "payment_label": "AZUR PAYROLL 09",
+          "payer_name": "Azur Payroll Services",
+          "credited_account_iban": "BE46539007547236",
+          "income_type_candidate": "salary",
+          "confidence": 0.82,
+          "signals": {
+            "matches_declared_employer": true,
+            "credited_to_primary_account": true,
+            "salary_like_label": true
+          }
+        },
+        {
+          "assignment_id": "AS-TX-B2-GIFT",
+          "applicant_id": "AP-202-B",
+          "month": "2026-08",
+          "amount_eur": 500,
+          "currency": "EUR",
+          "payment_reference": "TX-B2-GIFT",
+          "payment_label": "VIREMENT FAMILLE",
+          "payer_name": "Private Transfer",
+          "credited_account_iban": "BE46539007547236",
+          "income_type_candidate": "salary",
+          "confidence": 0.24,
+          "signals": {
+            "matches_declared_employer": false,
+            "credited_to_primary_account": true,
+            "salary_like_label": false
+          }
+        }
+      ]
+    }
+  }
+}
