@@ -90,18 +90,20 @@ def queue() -> list[dict]:
         r = review(case_id)
         decisions = store().decisions(case_id)
         done = store().action_states(case_id)
-        rows.append({
-            "case_id": case_id,
-            "applicants": [i.name for i in r.incomes],
-            "budget_status": r.budget_status,
-            "meets_rule": r.scenarios[0].meets_rule,
-            "remaining_living_eur": r.scenarios[0].remaining_living_eur,
-            "threshold_eur": r.scenarios[0].threshold_eur,
-            "critical": sum(f.severity == "critical" for f in r.findings),
-            "open_actions": sum(not done.get(action_key(a.text), {}).get("done") for a in r.actions),
-            "decision": decisions[0] if decisions else None,
-            "stale_decision": bool(decisions) and decisions[0]["review_digest"] != digest(r.model_dump_json()),
-        })
+        rows.append(
+            {
+                "case_id": case_id,
+                "applicants": [i.name for i in r.incomes],
+                "budget_status": r.budget_status,
+                "meets_rule": r.scenarios[0].meets_rule,
+                "remaining_living_eur": r.scenarios[0].remaining_living_eur,
+                "threshold_eur": r.scenarios[0].threshold_eur,
+                "critical": sum(f.severity == "critical" for f in r.findings),
+                "open_actions": sum(not done.get(action_key(a.text), {}).get("done") for a in r.actions),
+                "decision": decisions[0] if decisions else None,
+                "stale_decision": bool(decisions) and decisions[0]["review_digest"] != digest(r.model_dump_json()),
+            }
+        )
     return rows
 
 
@@ -175,6 +177,8 @@ def workspace(case_id: str) -> dict:
         "decisions": store().decisions(case_id),
         "actions": store().action_states(case_id),
         "audit": store().audit(case_id),
+        # The console matches ticked actions by key; it cannot hash like the server.
+        "keys": {a.text: action_key(a.text) for a in review(case_id).actions},
     }
 
 
@@ -232,8 +236,9 @@ def ask(body: Question, request: Request):
 @app.get("/note/{case_id}", response_class=HTMLResponse)
 def review_note(case_id: str, request: Request):
     store().log(case_id, actor(request), "note_exported", "Note de revue générée")
-    return note.render(review(case_id), store().decisions(case_id), store().action_states(case_id),
-                       actor(request), now())
+    return note.render(
+        review(case_id), store().decisions(case_id), store().action_states(case_id), actor(request), now()
+    )
 
 
 @app.get("/documents/{filename}")

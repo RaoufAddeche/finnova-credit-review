@@ -32,8 +32,9 @@ def test_decision_requires_a_reason(api):
 
 def test_decision_is_attributed_and_audited(api):
     reason = "Relevé incohérent, contrôle documentaire demandé"
-    response = api.post("/api/cases/CR-202/decision", json={"decision": "escalated", "reason": reason},
-                        headers=as_user("frederic"))
+    response = api.post(
+        "/api/cases/CR-202/decision", json={"decision": "escalated", "reason": reason}, headers=as_user("frederic")
+    )
     assert response.status_code == 200
     decision = response.json()
     assert decision["actor"] == "frederic" and decision["rules_version"] and decision["review_digest"]
@@ -70,7 +71,9 @@ def test_assistant_guardrails_read_real_citation_styles(review):
     r = review("CR-202")
     citations, warnings = check(
         "La revue ne permet pas de conclure à une fraude [DOC-B-ATT (CR-202_attestation_employeur.pdf)], "
-        "voir [AS-TX-B2-07, AS-TX-B2-08] et le dossier [CR-202].", r)
+        "voir [AS-TX-B2-07, AS-TX-B2-08] et le dossier [CR-202].",
+        r,
+    )
     assert [c.id for c in citations] == ["DOC-B-ATT", "AS-TX-B2-07", "AS-TX-B2-08", "CR-202"]
     assert all(c.valid for c in citations) and warnings == []
 
@@ -86,3 +89,21 @@ def test_assistant_answers_from_the_review(api, monkeypatch):
     answer = api.post("/api/ask", json={"case_id": "CR-202", "question": "D'où vient le crédit auto ?"}).json()
     assert answer["warnings"] == [] and answer["citations"] == [{"id": "DOC-B-REL", "valid": True}]
     assert "<revue>" in seen["messages"][1]["content"]
+
+
+def test_off_topic_questions_get_the_fixed_refusal(api, monkeypatch):
+    from review.assistant import REFUSAL
+
+    monkeypatch.setattr(app_module, "assistant_model", lambda: (lambda messages: REFUSAL, "fake"))
+    answer = api.post("/api/ask", json={"case_id": "CR-202", "question": "Une recette de pâtes bolognaise ?"}).json()
+    assert answer["off_topic"] is True and answer["answer"] == REFUSAL and answer["warnings"] == []
+
+
+def test_system_prompt_scopes_the_assistant(api, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(
+        app_module, "assistant_model", lambda: (lambda m: seen.setdefault("m", m) and "ok [CR-202]", "fake")
+    )
+    api.post("/api/ask", json={"case_id": "CR-202", "question": "Résumé ?"})
+    prompt = seen["m"][0]["content"]
+    assert "recette" in prompt and "autre client" in prompt and "{refusal}" not in prompt
