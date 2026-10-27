@@ -109,6 +109,14 @@ feature/*  ──PR + CI──►  develop  ──PR de release + CI──►  m
   - un test de fumée passe ensuite par Caddy : HTTPS, 401 sans identifiants, revue correcte avec.
 - Les décisions et le journal d'audit sont dans un volume : ils survivent aux déploiements.
 
+## Ajouter un dossier à la file
+
+Depuis le résultat d'un test, **« Ajouter à la file de revue »** enregistre le dossier (JSON et PDF) côté serveur
+(`POST /api/cases`). Il apparaît dans la file pour tous les agents, avec son auteur, et se traite comme
+les autres : décision, actions, assistant, note. Une référence déjà prise est refusée (409).
+**« Retirer de la file »** (`DELETE /api/cases/{id}`) ne concerne que les dossiers ajoutés ; le journal d'audit
+est conservé, comme il se doit.
+
 ## Lancer
 
 ```bash
