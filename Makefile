@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: install api app review test
+.PHONY: install api app review test lint format
 
 install:
 	python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
@@ -15,4 +15,10 @@ review:  ## Revue des deux dossiers en ligne de commande -> out/
 	$(PY) -m review
 
 test:
-	$(PY) -m pytest -q
+	$(PY) -m pytest -q --cov --cov-fail-under=85
+
+lint:
+	.venv/bin/ruff check . && .venv/bin/ruff format --check .
+
+format:
+	.venv/bin/ruff format . && .venv/bin/ruff check --fix .

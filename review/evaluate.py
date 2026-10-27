@@ -16,8 +16,20 @@ from review.config import DOCUMENTS_DIR
 from review.extraction.mock import FIXTURES
 from review.extraction.openai_provider import OpenAIProvider
 
-SCALARS = ["issuer", "holder_name", "period_start", "period_end", "issued_at", "effective_from", "iban",
-           "recurring_net_eur", "one_off_bonus_eur", "net_paid_eur", "rent_eur", "previous_rent_eur"]
+SCALARS = [
+    "issuer",
+    "holder_name",
+    "period_start",
+    "period_end",
+    "issued_at",
+    "effective_from",
+    "iban",
+    "recurring_net_eur",
+    "one_off_bonus_eur",
+    "net_paid_eur",
+    "rent_eur",
+    "previous_rent_eur",
+]
 
 
 def norm(value):
@@ -35,8 +47,8 @@ def compare(expected: dict, got: dict) -> list[str]:
             continue
         if norm(want) != norm(have):
             errors.append(f"{field}: attendu {want!r}, lu {have!r}")
-    want_lines = sorted((l["amount_eur"], norm(l["label"])) for l in expected["other_lines"])
-    have_lines = sorted((l["amount_eur"], norm(l["label"])) for l in got["other_lines"])
+    want_lines = sorted((line["amount_eur"], norm(line["label"])) for line in expected["other_lines"])
+    have_lines = sorted((line["amount_eur"], norm(line["label"])) for line in got["other_lines"])
     if [a for a, _ in want_lines] != [a for a, _ in have_lines]:
         errors.append(f"other_lines: attendu {want_lines}, lu {have_lines}")
     return errors

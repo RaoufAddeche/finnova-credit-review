@@ -12,5 +12,5 @@ COPY review ./review
 COPY fixtures ./fixtures
 COPY samples ./samples
 
-RUN useradd --create-home app && mkdir -p .cache && chown app .cache
+RUN useradd --create-home app && mkdir -p .cache .data && chown app .cache .data
 USER app

@@ -20,8 +20,11 @@ services:
       FINNOVA_API_URL: http://finnova-api:8000
       # Reference transcriptions for the bundled PDFs, GPT-5.5 for uploads.
       EXTRACTION_PROVIDER: hybrid
+      # Decisions and audit trail: the only state that must survive a deploy.
+      FINNOVA_DB: /app/.data/review.db
     volumes:
       - ./volumes/cache:/app/.cache
+      - ./volumes/data:/app/.data
     networks: [finnova_net, portfolio_portfolio_net]
     depends_on: [finnova-api]
     mem_limit: 320m

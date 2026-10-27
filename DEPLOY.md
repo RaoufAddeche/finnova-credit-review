@@ -24,14 +24,18 @@ Internet ──► portfolio-caddy (:80/:443, TLS + basic auth)
   fournies utilisent les transcriptions de référence), les extractions sont mises
   en cache par empreinte, et l'accès est limité aux comptes basic auth.
 
-## Mise à jour
+## Mise à jour : automatique
 
-```bash
-rsync -az --delete --exclude '.git/' --exclude '.venv/' --exclude '.env' \
-  --exclude '.cache/' --exclude 'out/' --exclude 'volumes/' --exclude '__pycache__/' \
-  ./ trader@46.225.117.160:~/finnova/
-ssh trader@46.225.117.160 'cd ~/finnova && docker compose -f docker-compose.vps.yml up -d --build'
-```
+Une fusion dans `main` déclenche le job `deploy` de la CI (voir le README, « Processus de développement »).
+
+- `~/finnova` sur le VPS est un clone du dépôt, en lecture seule grâce à une *deploy key* GitHub.
+- La CI se connecte avec une clé dont la ligne `authorized_keys` impose la commande :
+  `command="cd ~/finnova && scripts/deploy.sh",restrict ssh-ed25519 …`.
+  Cette clé ne peut que déployer `main`.
+- `scripts/deploy.sh` reconstruit, vérifie la santé de l'application et revient à la version précédente en cas d'échec.
+- Pour déployer à la main : `ssh trader@46.225.117.160 'cd ~/finnova && scripts/deploy.sh'`.
+
+Secrets du dépôt : `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`, `SMOKE_AUTH`.
 
 `.env` sur le VPS (chmod 600) : `OPENAI_API_KEY`, `OPENAI_MODEL=gpt-5.5`.
 
@@ -65,4 +69,5 @@ docker exec portfolio-caddy caddy reload --config /etc/caddy/Caddyfile --adapter
 | Logs | `docker logs -f finnova-review` |
 | État | `docker compose -f docker-compose.vps.yml ps` |
 | Vider le cache d'extraction | `rm -rf volumes/cache/*` |
+| Sauvegarder décisions et audit | `cp volumes/data/review.db ~/backups/finnova-$(date +%F).db` |
 | Arrêter | `docker compose -f docker-compose.vps.yml down` |

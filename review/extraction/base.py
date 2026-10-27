@@ -30,21 +30,25 @@ class LabelledValue(BaseModel):
 class DocumentExtraction(BaseModel):
     issuer: str | None = Field(description="Organisation that issued the document")
     holder_name: str | None = Field(description="Employee, tenant or account holder")
-    period_start: str | None = Field(description="Start of the period the document covers (payslip, statement), as printed; "
-                                                         "not an 'applicable since' date")
+    period_start: str | None = Field(
+        description="Start of the period the document covers (payslip, statement), as printed; "
+        "not an 'applicable since' date"
+    )
     period_end: str | None = Field(description="End of the covered period, as printed")
     issued_at: str | None = Field(description="Issue date, as printed")
     effective_from: str | None = Field(description="'Applicable since' date, as printed")
     iban: str | None = Field(description="Account number printed on the document, spaces removed")
     recurring_net_eur: float | None = Field(
         description="Payslip: recurring net salary. Employer certificate: habitual net monthly income. "
-                    "Null on any other document: a salary seen on a bank statement is an amount line")
+        "Null on any other document: a salary seen on a bank statement is an amount line"
+    )
     one_off_bonus_eur: float | None = Field(description="One-off or exceptional bonus")
     net_paid_eur: float | None = Field(description="Total net paid for the period")
     rent_eur: float | None = Field(description="Rent notice only: current monthly rent")
     previous_rent_eur: float | None = Field(description="Previous monthly rent")
-    other_lines: list[AmountLine] = Field(description="Bank statement: every movement, credits included. "
-                                                       "Empty on payslips, certificates and rent notices")
+    other_lines: list[AmountLine] = Field(
+        description="Bank statement: every movement, credits included. Empty on payslips, certificates and rent notices"
+    )
     # A list rather than a dict: strict JSON-schema modes reject open objects.
     other_fields: list[LabelledValue] = Field(description="Any other labelled value (references, closing date...)")
 
@@ -65,5 +69,4 @@ class ExtractionProvider(ABC):
     name: str
 
     @abstractmethod
-    def extract(self, pdf_path: Path) -> DocumentExtraction:
-        ...
+    def extract(self, pdf_path: Path) -> DocumentExtraction: ...

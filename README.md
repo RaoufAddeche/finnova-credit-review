@@ -91,6 +91,24 @@ le JSON suffit pour un « et si ». `samples/CR-303` est un dossier inédit et s
 l'outil doit le laisser passer sans faux positif, et c'est ce qu'il fait.
 Les PDF inconnus sont lus par GPT-5.5 (mode `hybrid`), en parallèle et avec un cache.
 
+## Processus de développement
+
+```
+feature/*  ──PR + CI──►  develop  ──PR de release + CI──►  main  ──CD──►  VPS  ──►  test de fumée
+```
+
+- **`main`** = production. On n'y pousse jamais directement : on y arrive par une PR de release depuis `develop`.
+- **`develop`** = intégration, branche par défaut. Chaque fonctionnalité y arrive par une PR depuis `feature/*`.
+- **CI** (`.github/workflows/ci.yml`), à chaque push et chaque PR :
+  - `lint` : `ruff check` et `ruff format --check` ;
+  - `test` : `pytest` avec couverture, **seuil bloquant à 85 %** (91 % aujourd'hui), entièrement hors ligne ;
+  - `docker` : construit l'image, démarre les deux services et vérifie une vraie revue de CR-202.
+- **CD**, quand `main` bouge et seulement si les trois jobs passent :
+  - le pipeline se connecte au VPS avec une clé SSH **limitée à une seule commande forcée** (`scripts/deploy.sh`), sans shell ni redirection ;
+  - le script récupère `main`, reconstruit, vérifie la santé de l'application et **revient automatiquement à la version précédente** si elle ne répond pas ;
+  - un test de fumée passe ensuite par Caddy : HTTPS, 401 sans identifiants, revue correcte avec.
+- Les décisions et le journal d'audit sont dans un volume : ils survivent aux déploiements.
+
 ## Lancer
 
 ```bash
@@ -99,6 +117,7 @@ make api      # terminal 1 — API FinNova fournie, :8000
 make app      # terminal 2 — console agent, http://127.0.0.1:8001
 make review   # ou en CLI : out/CR-101.json, out/CR-202.agent.json
 make test
+make lint     # ruff check + format --check
 ```
 
 Extraction via `.env` : `mock` (défaut, hors ligne), `openai` / `claude` (lecture
@@ -106,6 +125,34 @@ des PDF par le modèle), ou `hybrid` (références pour les pièces fournies, mo
 les PDF téléversés : le mode de la démo en ligne).
 
 Démo en ligne : voir [DEPLOY.md](DEPLOY.md).
+
+## Serveur MCP (lecture seule)
+
+`review/mcp_server.py` expose la revue à n'importe quel agent IA (Claude Desktop, un IDE…) via le
+Model Context Protocol. Il est **en lecture seule par conception** : un agent IA peut consulter une
+revue, jamais enregistrer une décision, qui reste à l'agent humain. Chaque outil porte l'indication
+MCP `readOnlyHint`, et un test vérifie qu'aucun outil d'écriture n'est exposé.
+
+| Outil | Ce qu'il renvoie |
+|---|---|
+| `list_cases()` | Dossiers, emprunteurs, prêt, statut budgétaire, reste à vivre revu, seuil, points critiques |
+| `review_case(case_id)` | Format agent complet, plus les constats classés par nature |
+| `get_findings(case_id, kind?, min_severity?)` | Constats filtrés (`fact` / `contradiction` / `hypothesis`, gravité minimale) |
+| `get_budget_scenarios(case_id)` | Budget historique et scénarios, avec leurs hypothèses |
+| `get_income_reconciliation(case_id)` | Par emprunteur : déclaré, retenu, récurrent par mois, versements et traitement |
+
+Configuration Claude Desktop (l'API FinNova doit tourner, `make api`) :
+
+```json
+{"mcpServers": {"finnova-review": {
+  "command": "/home/addeche/Documents/wsl_perso/finnova-review/.venv/bin/python",
+  "args": ["-m", "review.mcp_server"],
+  "cwd": "/home/addeche/Documents/wsl_perso/finnova-review",
+  "env": {"FINNOVA_API_URL": "http://127.0.0.1:8000"}
+}}}
+```
+
+L'extraction utilise le mode `mock` (hors ligne) sauf si `EXTRACTION_PROVIDER` est défini.
 
 ## Structure
 
@@ -120,6 +167,7 @@ Démo en ligne : voir [DEPLOY.md](DEPLOY.md).
 | `review/budget.py` | Règle du reste à vivre et grille des seuils |
 | `review/pipeline.py` | Orchestration, scénarios, actions, synthèse |
 | `review/app.py` + `static/` | Console agent |
+| `review/mcp_server.py` | Serveur MCP en lecture seule : la revue consultable par un agent IA, sans décision possible |
 
 ## Ce qui n'a pas marché du premier coup
 
