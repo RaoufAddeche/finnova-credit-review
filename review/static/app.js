@@ -80,11 +80,12 @@ function renderSidebar() {
   $('#queue').innerHTML = state.queue.map(q => {
     const [label, tone] = STATUS[q.budget_status];
     const decided = q.decision ? `<span class="pill info">Décidé</span>` : '';
+    const added = q.added_by ? `<span class="pill neutral" title="Ajouté le ${when(q.added_at)}">＋ ${esc(q.added_by)}</span>` : '';
     return `<a href="#/case/${q.case_id}" ${q.case_id === current ? 'aria-current="page"' : ''}>
       <span class="q-id">${q.case_id}</span>
       <span class="dot" style="background:var(--${q.meets_rule ? 'ok' : 'bad'})" title="${q.meets_rule ? 'Critère respecté' : 'Critère non respecté'}"></span>
       <span class="q-names">${q.applicants.map(esc).join(' & ')}</span>
-      <span class="q-tags"><span class="pill ${tone}">${label}</span>${q.critical ? `<span class="pill bad">${q.critical} critique${q.critical > 1 ? 's' : ''}</span>` : ''}${decided}</span>
+      <span class="q-tags"><span class="pill ${tone}">${label}</span>${q.critical ? `<span class="pill bad">${q.critical} critique${q.critical > 1 ? 's' : ''}</span>` : ''}${decided}${added}</span>
     </a>`;
   }).join('');
   $('#side-sandbox').toggleAttribute('aria-current', state.view?.kind?.startsWith('sandbox'));
@@ -131,6 +132,7 @@ function showQueue() {
           <span class="pill ${q.meets_rule ? 'ok' : 'bad'}">${q.meets_rule ? '✓ Critère respecté' : '✕ Critère non respecté'}</span>
           <span class="pill neutral">${q.open_actions} action${q.open_actions > 1 ? 's' : ''} ouverte${q.open_actions > 1 ? 's' : ''}</span>
           ${q.decision ? `<span class="pill info">${esc(state.me.decisions[q.decision.decision])}${q.stale_decision ? ' · revue modifiée depuis' : ''}</span>` : ''}
+          ${q.added_by ? `<span class="pill neutral">Ajouté par ${esc(q.added_by)}</span>` : ''}
         </div>
       </a>`;
     }).join('')}</div>
@@ -181,7 +183,10 @@ function renderCase() {
         </div>
       </div>
       <div class="head-actions">
-        ${sim ? '<a class="btn" href="#/tester">← Modifier le dossier</a>' : `<a class="btn" href="/note/${r.case_id}" target="_blank" rel="noopener">⎙ Note de revue</a>`}
+        ${sim ? `<a class="btn" href="#/tester">← Modifier le dossier</a>
+                 <button class="btn" id="add-to-queue">＋ Ajouter à la file de revue</button>`
+               : `<a class="btn" href="/note/${r.case_id}" target="_blank" rel="noopener">⎙ Note de revue</a>`}
+        ${!sim && queueRow?.added_by ? '<button class="btn" id="remove-case">Retirer de la file</button>' : ''}
         <button class="btn primary" id="open-assistant" ${state.me?.assistant ? '' : 'disabled title="Assistant indisponible : aucune clé de modèle configurée"'}>✦ Assistant</button>
       </div>
     </div>
@@ -207,6 +212,8 @@ function renderCase() {
 
   $$('.tabs a').forEach(a => a.onclick = e => { e.preventDefault(); setTab(a.dataset.tab); });
   $('#open-assistant').onclick = () => setAssistant(true);
+  $('#add-to-queue')?.addEventListener('click', addToQueue);
+  $('#remove-case')?.addEventListener('click', removeCase);
   ({ synthese: tabSynthese, revenus: tabRevenus, pieces: tabPieces, journal: tabJournal }[v.tab] || tabSynthese)($('#tab'));
   if (state.assistantOpen) renderAssistant();
 }
@@ -425,7 +432,9 @@ function tabPieces(root) {
     .map(([k, label]) => `<tr class="${flags.has(k) ? 'flagged' : ''}"><td>${label}</td><td>${esc(typeof x[k] === 'number' ? eur(x[k]) : x[k])}</td></tr>`);
   (x.other_lines || []).forEach(l => rows.push(`<tr class="${flags.has('other_lines') ? 'flagged' : ''}"><td>Mouvement</td><td>${esc(l.label)} : ${eur(l.amount_eur)}</td></tr>`));
   (x.other_fields || []).forEach(f => rows.push(`<tr class="${flags.has('other_fields') && /\d{2}\/\d{2}/.test(f.value) ? 'flagged' : ''}"><td>${esc(f.label)}</td><td>${esc(f.value)}</td></tr>`));
-  const src = v.kind === 'sandbox' ? (v.uploads?.[doc.filename] ?? `/documents/${encodeURIComponent(doc.filename)}`) : `/documents/${encodeURIComponent(doc.filename)}`;
+  const src = v.kind === 'sandbox'
+    ? (v.uploads?.[doc.filename] ?? `/documents/${encodeURIComponent(doc.filename)}`)
+    : `/api/cases/${encodeURIComponent(v.caseId)}/documents/${encodeURIComponent(doc.filename)}`;
 
   root.innerHTML = `<div class="docs-layout">
     <div class="doc-list">${r.documents.map(d => {
@@ -458,7 +467,7 @@ function tabPieces(root) {
 
 // --- Tab: journal ------------------------------------------------------------------
 function tabJournal(root) {
-  const labels = { decision: 'Décision', action_done: 'Action faite', action_reopened: 'Action rouverte', question: "Question à l'assistant", note_exported: 'Note exportée', review_viewed: 'Revue consultée' };
+  const labels = { decision: 'Décision', action_done: 'Action faite', action_reopened: 'Action rouverte', question: "Question à l'assistant", note_exported: 'Note exportée', review_viewed: 'Revue consultée', case_added: 'Dossier ajouté à la file', case_removed: 'Dossier retiré de la file' };
   const audit = state.view.work.audit;
   root.innerHTML = `<section class="card grid"><div>
     <h2 class="section">Journal d'audit <span class="count">${audit.length}</span></h2>
@@ -648,7 +657,7 @@ function renderSandbox() {
     <div class="case-head">
       <div>
         <h1 class="page-title">Tester un dossier</h1>
-        <p class="page-sub">Modifiez un dossier ou créez le vôtre, déposez des PDF, puis lancez la revue. Rien n'est enregistré dans la file.</p>
+        <p class="page-sub">Modifiez un dossier ou créez le vôtre, déposez des PDF, puis lancez la revue. Le résultat est une simulation, que vous pouvez ensuite ajouter à la file de revue.</p>
       </div>
       <div class="segmented" role="group" aria-label="Mode d'édition">
         <button data-mode="form" aria-pressed="${d.mode === 'form'}">Formulaire</button>
@@ -962,11 +971,41 @@ async function runSandbox() {
       kind: 'sandbox', review, tab: 'synthese', loan: c.loan,
       doc: review.documents.find(x => x.reliability !== 'consistent')?.document_id ?? review.documents[0]?.document_id,
       uploads: Object.fromEntries(files.map(f => [f.name, URL.createObjectURL(f)])),
+      payload: { c, rows, files },
     };
     location.hash = '#/tester/resultat';
   } catch (e) {
     err.textContent = e.message; btn.disabled = false; btn.textContent = 'Lancer la revue →';
   }
+}
+
+async function addToQueue() {
+  const { c, rows, files } = state.lastSim.payload, btn = $('#add-to-queue');
+  const form = new FormData();
+  form.append('case', JSON.stringify(c));
+  form.append('income_assignments', JSON.stringify(rows));
+  files.forEach(f => form.append('files', f));
+  btn.disabled = true; btn.textContent = 'Ajout…';
+  try {
+    await api('/api/cases', { method: 'POST', body: form });
+    state.queue = await api('/api/queue');
+    state.lastSim = null; state.draft = null;
+    toast(`${c.case_id} ajouté à la file de revue`);
+    location.hash = `#/case/${encodeURIComponent(c.case_id)}`;
+  } catch (e) {
+    toast(e.message); btn.disabled = false; btn.textContent = '＋ Ajouter à la file de revue';
+  }
+}
+
+async function removeCase() {
+  const id = state.view.caseId;
+  if (!confirm(`Retirer ${id} de la file ? Ses décisions et son journal restent conservés.`)) return;
+  try {
+    await api(`/api/cases/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    state.queue = await api('/api/queue');
+    toast(`${id} retiré de la file`);
+    location.hash = '#/';
+  } catch (e) { toast(e.message); }
 }
 
 function showSimResult() {
