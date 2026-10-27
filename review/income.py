@@ -41,16 +41,18 @@ def reconcile(applicant: dict, employment: dict, rows: list[dict]) -> ApplicantI
     lines, monthly = [], defaultdict(float)
     for row in sorted(rows, key=lambda r: (r["month"], r["assignment_id"])):
         treatment, reason = classify(row, known)
-        lines.append(IncomeLine(
-            assignment_id=row["assignment_id"],
-            month=row["month"],
-            amount_eur=row["amount_eur"],
-            label=row["payment_label"],
-            payer=row["payer_name"],
-            confidence=row["confidence"],
-            treatment=treatment,
-            reason=reason,
-        ))
+        lines.append(
+            IncomeLine(
+                assignment_id=row["assignment_id"],
+                month=row["month"],
+                amount_eur=row["amount_eur"],
+                label=row["payment_label"],
+                payer=row["payer_name"],
+                confidence=row["confidence"],
+                treatment=treatment,
+                reason=reason,
+            )
+        )
         if treatment == "recurring":
             monthly[row["month"]] += row["amount_eur"]
     return ApplicantIncome(

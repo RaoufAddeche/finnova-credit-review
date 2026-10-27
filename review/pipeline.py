@@ -23,7 +23,9 @@ SEVERITY_ORDER = {"critical": 0, "warning": 1, "info": 2}
 KIND_ORDER = {"contradiction": 0, "hypothesis": 1, "fact": 2}
 
 
-def review_case(case_id: str, client: FinNovaClient | None = None, provider: ExtractionProvider | None = None) -> Review:
+def review_case(
+    case_id: str, client: FinNovaClient | None = None, provider: ExtractionProvider | None = None
+) -> Review:
     """Review a case served by the FinNova API, its PDFs read from DOCUMENTS_DIR."""
     client = client or FinNovaClient()
     case = client.case(case_id)
@@ -45,8 +47,13 @@ def portfolio_ibans(client: FinNovaClient, case: dict) -> dict[str, str]:
     return owners
 
 
-def run_review(case: dict, assignments: list[dict], paths: dict[str, Path], provider: ExtractionProvider,
-               iban_owners: dict[str, str]) -> Review:
+def run_review(
+    case: dict,
+    assignments: list[dict],
+    paths: dict[str, Path],
+    provider: ExtractionProvider,
+    iban_owners: dict[str, str],
+) -> Review:
     """The pipeline proper. Knows nothing about where the case and its PDFs came from."""
     case_id = case["case_id"]
 
@@ -63,7 +70,7 @@ def run_review(case: dict, assignments: list[dict], paths: dict[str, Path], prov
     # Documents are independent: a live model reads them concurrently.
     with ThreadPoolExecutor(max_workers=8) as pool:
         extracted = list(pool.map(extract, [p for _, p in supplied]))
-    docs = [Doc(entry=e, data=data, print_=fingerprint(p)) for (e, p), data in zip(supplied, extracted)]
+    docs = [Doc(entry=e, data=data, print_=fingerprint(p)) for (e, p), data in zip(supplied, extracted, strict=True)]
 
     # 3. Reconcile income
     incomes = {}
@@ -99,8 +106,14 @@ def run_review(case: dict, assignments: list[dict], paths: dict[str, Path], prov
         incomes=list(incomes.values()),
         documents=[
             DocumentCheck(
-                document_id=d.entry["id"], filename=d.entry["filename"], doc_type=d.entry["type"],
-                reliability="unreadable" if d.data is None else "inconsistent" if d.entry["id"] in ctx.flagged else "consistent",
+                document_id=d.entry["id"],
+                filename=d.entry["filename"],
+                doc_type=d.entry["type"],
+                reliability="unreadable"
+                if d.data is None
+                else "inconsistent"
+                if d.entry["id"] in ctx.flagged
+                else "consistent",
                 extracted=d.data.model_dump(exclude_none=True) if d.data else {},
                 technical_signals=[],
             )
@@ -115,7 +128,8 @@ def run_review(case: dict, assignments: list[dict], paths: dict[str, Path], prov
 def _unusable_documents(missing: list[dict], docs: list[Doc]) -> list[Finding]:
     findings = [
         Finding(
-            kind="fact", severity="warning",
+            kind="fact",
+            severity="warning",
             title=f"Pièce absente : {entry['filename']}",
             detail="Listée dans le manifeste du dossier mais non fournie ; aucun contrôle n'a pu porter dessus.",
             sources=[entry["id"]],
@@ -125,13 +139,15 @@ def _unusable_documents(missing: list[dict], docs: list[Doc]) -> list[Finding]:
     ]
     findings += [
         Finding(
-            kind="fact", severity="warning",
+            kind="fact",
+            severity="warning",
             title=f"Pièce non lue : {d.entry['filename']}",
             detail="L'extraction a échoué ou a été refusée ; la pièce est laissée à la lecture humaine.",
             sources=[d.ref],
             action=Action(type="verify", text=f"Lire {d.entry['id']} manuellement"),
         )
-        for d in docs if d.data is None
+        for d in docs
+        if d.data is None
     ]
     return findings
 
@@ -139,12 +155,18 @@ def _unusable_documents(missing: list[dict], docs: list[Doc]) -> list[Finding]:
 def _scenarios(ctx: ReviewContext) -> tuple[Scenario, list[Scenario]]:
     case, b, loan = ctx.case, ctx.case["budget"], ctx.case["loan"]
     threshold = budget.threshold(len(case["applicants"]), loan["amount_eur"], loan["term_months"])
-    common = dict(essentials=b["household_essential_eur"], new_instalment=loan["monthly_instalment_eur"], threshold_eur=threshold)
+    common = dict(
+        essentials=b["household_essential_eur"], new_instalment=loan["monthly_instalment_eur"], threshold_eur=threshold
+    )
 
     historical = budget.scenario(
-        "historical", f"Budget historique ({b['calculated_at']})",
-        income=b["income_eur"], housing=b["housing_eur"], existing_credits=b["existing_credit_instalments_eur"],
-        assumptions=["Déclarations et engagements connus à la date du calcul"], **common,
+        "historical",
+        f"Budget historique ({b['calculated_at']})",
+        income=b["income_eur"],
+        housing=b["housing_eur"],
+        existing_credits=b["existing_credit_instalments_eur"],
+        assumptions=["Déclarations et engagements connus à la date du calcul"],
+        **common,
     )
 
     # Reviewed: retained income, rent from a consistent housing notice, active API commitments.
@@ -160,22 +182,42 @@ def _scenarios(ctx: ReviewContext) -> tuple[Scenario, list[Scenario]]:
         housing_note,
         f"Engagements actifs de l'API ({euros(credits)})",
     ]
-    reviewed = budget.scenario("reviewed", "Budget revu", income=income, housing=housing,
-                               existing_credits=credits, assumptions=reviewed_assumptions, **common)
+    reviewed = budget.scenario(
+        "reviewed",
+        "Budget revu",
+        income=income,
+        housing=housing,
+        existing_credits=credits,
+        assumptions=reviewed_assumptions,
+        **common,
+    )
     scenarios = [reviewed]
 
     declared = sum(a["declared_net_monthly_income_eur"] for a in case["applicants"])
     if abs(declared - income) >= 1:
-        scenarios.append(budget.scenario(
-            "declared_income", "Si les revenus déclarés étaient retenus", income=declared, housing=housing,
-            existing_credits=credits, assumptions=["Primes ponctuelles comptées comme revenu mensuel"], **common,
-        ))
+        scenarios.append(
+            budget.scenario(
+                "declared_income",
+                "Si les revenus déclarés étaient retenus",
+                income=declared,
+                housing=housing,
+                existing_credits=credits,
+                assumptions=["Primes ponctuelles comptées comme revenu mensuel"],
+                **common,
+            )
+        )
     for i, adj in enumerate(ctx.adjustments):
-        scenarios.append(budget.scenario(
-            f"adjustment_{i}", f"Si confirmé : {adj.label}",
-            income=income + adj.income_delta, housing=housing, existing_credits=credits + adj.credits_delta,
-            assumptions=[f"Chiffre issu de {adj.source}, pièce non fiable en l'état"], **common,
-        ))
+        scenarios.append(
+            budget.scenario(
+                f"adjustment_{i}",
+                f"Si confirmé : {adj.label}",
+                income=income + adj.income_delta,
+                housing=housing,
+                existing_credits=credits + adj.credits_delta,
+                assumptions=[f"Chiffre issu de {adj.source}, pièce non fiable en l'état"],
+                **common,
+            )
+        )
     return historical, scenarios
 
 
@@ -187,10 +229,17 @@ def _actions(findings, scenarios, status) -> list[Action]:
             actions.append(f.action)
     reviewed = scenarios[0]
     if status == "confirmed" and not reviewed.meets_rule:
-        actions.append(Action(type="continue", text="Critère de reste à vivre non respecté dans tous les scénarios : "
-                                                    "décision à l'agent (montant, durée ou revenus complémentaires)"))
+        actions.append(
+            Action(
+                type="continue",
+                text="Critère de reste à vivre non respecté dans tous les scénarios : "
+                "décision à l'agent (montant, durée ou revenus complémentaires)",
+            )
+        )
     elif status == "confirmed":
-        actions.append(Action(type="continue", text="Critère budgétaire respecté dans tous les scénarios : poursuivre la revue"))
+        actions.append(
+            Action(type="continue", text="Critère budgétaire respecté dans tous les scénarios : poursuivre la revue")
+        )
     else:
         actions.append(Action(type="continue", text="Suspendre la décision jusqu'aux vérifications ci-dessus"))
     return actions
@@ -199,14 +248,22 @@ def _actions(findings, scenarios, status) -> list[Action]:
 def _summary(case, historical, scenarios, status, findings) -> str:
     reviewed = scenarios[0]
     verdict = "respecté" if reviewed.meets_rule else "non respecté"
-    text = (f"Reste à vivre revu {euros(reviewed.remaining_living_eur)} pour un seuil de {euros(reviewed.threshold_eur)} "
-            f"(historique {euros(historical.remaining_living_eur)}) : critère {verdict}.")
+    text = (
+        f"Reste à vivre revu {euros(reviewed.remaining_living_eur)} pour un seuil de {euros(reviewed.threshold_eur)} "
+        f"(historique {euros(historical.remaining_living_eur)}) : critère {verdict}."
+    )
     flips = [s for s in scenarios[1:] if s.meets_rule != reviewed.meets_rule]
     if status == "confirmed":
         text += " Le verdict ne change dans aucun scénario."
     elif flips:
-        text += " Il s'inverse si : " + " ; ".join(f"{s.label.removeprefix('Si confirmé : ').removeprefix('Si ')} "
-                                                   f"({euros(s.remaining_living_eur)})" for s in flips) + "."
+        text += (
+            " Il s'inverse si : "
+            + " ; ".join(
+                f"{s.label.removeprefix('Si confirmé : ').removeprefix('Si ')} ({euros(s.remaining_living_eur)})"
+                for s in flips
+            )
+            + "."
+        )
     critical = sum(1 for f in findings if f.severity == "critical")
     if critical:
         text += f" {critical} point(s) critique(s) à lever avant décision."

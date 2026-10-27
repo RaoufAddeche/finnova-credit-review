@@ -43,8 +43,9 @@ def test_missing_document_is_reported_not_fatal(api):
 
 
 def test_rejects_non_pdf_upload(api):
-    response = api.post("/api/reviews", data=payload("CR-101"),
-                        files=[("files", ("evil.pdf", b"<script>", "application/pdf"))])
+    response = api.post(
+        "/api/reviews", data=payload("CR-101"), files=[("files", ("evil.pdf", b"<script>", "application/pdf"))]
+    )
     assert response.status_code == 422
 
 
