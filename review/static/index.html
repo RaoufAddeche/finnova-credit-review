@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FinNova · Revue de dossier</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  /* Indigo is structure. Green / amber / red are the three review outcomes and nothing else. */
+  :root {
+    --ground: #F3F5FB; --surface: #FFFFFF; --surface-2: #EAEDF7;
+    --ink: #131725; --ink-2: #565D77; --ink-3: #8189A3;
+    --line: #D7DCEC; --accent: #2743A6; --accent-soft: #E3E8F8;
+    --ok: #14804A; --ok-soft: #DEF2E6; --warn: #8F5E0C; --warn-soft: #FAEED4;
+    --bad: #AF2F28; --bad-soft: #FAE2E0; --bar: #9AA6CF;
+    --shadow: 0 1px 2px rgba(19,23,37,.05), 0 12px 32px -16px rgba(19,23,37,.18);
+    --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0D0F17; --surface: #161926; --surface-2: #1E2233;
+      --ink: #E9EBF4; --ink-2: #A0A8C2; --ink-3: #757D98;
+      --line: #2A2F44; --accent: #8AA4FF; --accent-soft: #1B2240;
+      --ok: #4FD394; --ok-soft: #10301F; --warn: #F2C255; --warn-soft: #33260A;
+      --bad: #FF8B82; --bad-soft: #35150F; --bar: #4A5580;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 14px 36px -18px rgba(0,0,0,.7);
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.55 var(--body); -webkit-font-smoothing: antialiased; }
+  .app { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 20px; }
+  .brand { font-size: 21px; font-weight: 700; letter-spacing: -.2px; }
+  .brand span { color: var(--accent); }
+  .tagline { color: var(--ink-2); font-size: 13px; }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; }
+  nav button { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); cursor: pointer; }
+  nav button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; box-shadow: var(--shadow); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); margin: 0 0 12px; font-weight: 600; }
+  .grid { display: grid; gap: 16px; margin-top: 16px; }
+  @media (min-width: 900px) { .grid.two { grid-template-columns: 1.35fr 1fr; } }
+  .verdict { display: grid; gap: 18px; }
+  @media (min-width: 900px) { .verdict { grid-template-columns: 1fr auto; align-items: center; } }
+  .case-title { font-size: 22px; font-weight: 700; margin: 0; }
+  .meta { color: var(--ink-2); font-size: 14px; }
+  .summary { margin: 10px 0 0; font-size: 16px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); }
+  .pill.neutral { background: var(--surface-2); color: var(--ink-2); }
+  .kpis { display: flex; gap: 22px; flex-wrap: wrap; }
+  .kpi .label { font-size: 12px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; }
+  .kpi .value { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .kpi .value.strike { color: var(--ink-3); text-decoration: line-through; font-weight: 500; }
+
+  /* Scenario chart: one series (RAV), one reference line (threshold). */
+  .chart { position: relative; display: grid; gap: 10px; }
+  .row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; gap: 12px; align-items: center; }
+  .row .name { font-size: 13px; color: var(--ink-2); line-height: 1.3; }
+  .track { position: relative; height: 26px; }
+  .bar { position: absolute; left: 0; top: 4px; height: 18px; border-radius: 0 4px 4px 0; background: var(--bar); }
+  .bar.fail { background: var(--bad); opacity: .85; }
+  .bar.pass { background: var(--ok); opacity: .85; }
+  .bar-label { position: absolute; top: 3px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink); }
+  .threshold { position: absolute; top: -4px; bottom: -4px; border-left: 2px dashed var(--ink); }
+  .threshold-tag { position: absolute; top: -22px; transform: translateX(-50%); font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+  .hit { position: absolute; inset: 0; cursor: default; }
+  .tooltip { position: fixed; z-index: 10; pointer-events: none; background: var(--ink); color: var(--surface); padding: 10px 12px; border-radius: 8px; font-size: 13px; max-width: 320px; box-shadow: var(--shadow); display: none; }
+  .tooltip td { padding: 1px 6px; font-variant-numeric: tabular-nums; }
+  .tooltip td:last-child { text-align: right; }
+  .tooltip .assume { margin-top: 6px; opacity: .8; font-size: 12px; }
+
+  .tabs { display: flex; gap: 4px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tabs button { font: inherit; font-size: 13px; padding: 5px 11px; border-radius: 7px; border: 1px solid transparent; background: none; color: var(--ink-2); cursor: pointer; font-weight: 500; }
+  .tabs button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--line); font-weight: 600; }
+  .finding { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+  .finding.critical { border-left-color: var(--bad); }
+  .finding.warning { border-left-color: var(--warn); }
+  .finding.info { border-left-color: var(--accent); }
+  .finding h3 { margin: 0 0 4px; font-size: 15px; display: flex; gap: 8px; align-items: baseline; }
+  .finding p { margin: 4px 0; color: var(--ink-2); font-size: 14px; }
+  .finding .uncertain { font-style: italic; }
+  .finding .todo { color: var(--accent); font-weight: 500; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .chip { font: 12px var(--mono); background: var(--surface-2); color: var(--ink-2); padding: 1px 7px; border-radius: 5px; }
+  .actions { list-style: none; margin: 0; padding: 0; }
+  .actions li { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .actions li:last-child { border-bottom: 0; }
+  .actions input { margin-top: 4px; accent-color: var(--accent); }
+  .atype { font: 11px var(--mono); text-transform: uppercase; color: var(--ink-3); min-width: 82px; padding-top: 3px; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.data th { text-align: left; font-weight: 600; color: var(--ink-3); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  table.data td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.data td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table.data tr.excluded td:not(:last-child) { color: var(--ink-3); text-decoration: line-through; }
+  .scroll { overflow-x: auto; }
+  .applicant { margin-bottom: 18px; }
+  .applicant h3 { font-size: 15px; margin: 0 0 6px; }
+  .docs { display: grid; gap: 10px; }
+  .doc { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .doc a { color: var(--accent); font-weight: 600; font-size: 14px; word-break: break-all; }
+  .doc .fields { grid-column: 1 / -1; font: 12px var(--mono); color: var(--ink-2); }
+  footer { margin-top: 28px; color: var(--ink-3); font-size: 13px; text-align: center; }
+  .loading { color: var(--ink-3); padding: 40px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <div class="brand">FinNova · <span>Revue de dossier</span></div>
+      <div class="tagline">Rapprochement API × justificatifs · l'IA transcrit, les règles vérifient, l'agent décide</div>
+    </div>
+    <nav id="cases" aria-label="Dossiers"></nav>
+  </header>
+  <main id="main"><div class="loading">Chargement…</div></main>
+  <footer>Assistant de revue — aucune décision automatique. Un indice documentaire n'est jamais une preuve.</footer>
+</div>
+<div class="tooltip" id="tip" role="tooltip"></div>
+
+<script>
+const eur = v => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(v) + ' €';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const STATUS = {
+  confirmed: ['Verdict stable', 'neutral'],
+  conditional: ['Conditionnel', 'warn'],
+  unresolved: ['Non résolu', 'bad'],
+};
+const KINDS = [['contradiction', 'Contradictions'], ['hypothesis', 'Hypothèses non confirmées'], ['fact', 'Constats établis']];
+const SEV = { critical: ['●', 'Critique', 'bad'], warning: ['▲', 'Attention', 'warn'], info: ['ℹ', 'Info', 'neutral'] };
+const TREAT = { recurring: ['Récurrent', 'ok'], one_off: ['Ponctuel', 'warn'], excluded: ['Écarté', 'bad'] };
+const RELIA = { consistent: ['✓ Cohérente', 'ok'], inconsistent: ['✕ Incohérente', 'bad'], unreadable: ['? Illisible', 'warn'] };
+const ACTION = { verify: 'Vérifier', request_document: 'Pièce', correct: 'Corriger', escalate: 'Escalader', continue: 'Suite' };
+
+let current, kindFilter = 'contradiction';
+
+async function load(caseId) {
+  current = caseId;
+  document.querySelectorAll('#cases button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === caseId));
+  document.getElementById('main').innerHTML = '<div class="loading">Analyse du dossier…</div>';
+  const res = await fetch(`/api/reviews/${caseId}`);
+  if (!res.ok) { document.getElementById('main').innerHTML = `<div class="loading">Erreur ${res.status} — l'API FinNova tourne-t-elle sur :8000 ?</div>`; return; }
+  render(await res.json());
+}
+
+function render(r) {
+  const reviewed = r.scenarios[0];
+  const [statusLabel, statusTone] = STATUS[r.budget_status];
+  const ruleTone = reviewed.meets_rule ? 'ok' : 'bad';
+  const firstKind = KINDS.find(([k]) => r.findings.some(f => f.kind === k && f.severity !== 'info'))?.[0] ?? 'fact';
+  kindFilter = firstKind;
+
+  document.getElementById('main').innerHTML = `
+    <section class="card verdict">
+      <div>
+        <p class="case-title">${esc(r.case_id)} · ${r.incomes.map(i => esc(i.name)).join(' & ')}</p>
+        <div class="meta">Extraction : ${esc(r.extraction_provider)} · ${r.documents.length} pièces · ${r.findings.length} constats</div>
+        <p class="summary">${esc(r.summary)}</p>
+        <div class="chips" style="margin-top:10px">
+          <span class="pill ${ruleTone}">${reviewed.meets_rule ? '✓ Critère respecté' : '✕ Critère non respecté'} (budget revu)</span>
+          <span class="pill ${statusTone}">${statusLabel}</span>
+        </div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><div class="label">RAV historique</div><div class="value strike">${eur(r.historical.remaining_living_eur)}</div></div>
+        <div class="kpi"><div class="label">RAV revu</div><div class="value">${eur(reviewed.remaining_living_eur)}</div></div>
+        <div class="kpi"><div class="label">Seuil</div><div class="value">${eur(reviewed.threshold_eur)}</div></div>
+      </div>
+    </section>
+
+    <div class="grid two">
+      <section class="card">
+        <h2>Reste à vivre par scénario</h2>
+        ${chart([r.historical, ...r.scenarios])}
+      </section>
+      <section class="card">
+        <h2>Actions proposées à l'agent</h2>
+        <ul class="actions">${r.actions.map(a => `
+          <li><input type="checkbox" aria-label="Fait"><span class="atype">${ACTION[a.type]}</span><span>${esc(a.text)}</span></li>`).join('')}
+        </ul>
+      </section>
+    </div>
+
+    <section class="card grid">
+      <div>
+        <h2>Points d'attention</h2>
+        <div class="tabs" id="kinds">${KINDS.map(([k, label]) => {
+          const n = r.findings.filter(f => f.kind === k).length;
+          return `<button data-kind="${k}" aria-pressed="${k === kindFilter}">${label} (${n})</button>`;
+        }).join('')}</div>
+        <div id="findings"></div>
+      </div>
+    </section>
+
+    <div class="grid two">
+      <section class="card">
+        <h2>Revenus : retenus, ponctuels, écartés</h2>
+        ${r.incomes.map(incomeTable).join('')}
+      </section>
+      <section class="card">
+        <h2>Justificatifs</h2>
+        <div class="docs">${r.documents.map(docCard).join('')}</div>
+      </section>
+    </div>`;
+
+  const showFindings = () => {
+    document.getElementById('findings').innerHTML = r.findings.filter(f => f.kind === kindFilter).map(findingCard).join('')
+      || '<p class="meta">Aucun élément.</p>';
+  };
+  document.querySelectorAll('#kinds button').forEach(b => b.onclick = () => {
+    kindFilter = b.dataset.kind;
+    document.querySelectorAll('#kinds button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    showFindings();
+  });
+  showFindings();
+  wireTooltips([r.historical, ...r.scenarios]);
+}
+
+function chart(scenarios) {
+  const max = Math.max(...scenarios.map(s => s.remaining_living_eur), scenarios[0].threshold_eur) * 1.18;
+  const min = Math.min(0, ...scenarios.map(s => s.remaining_living_eur));
+  const pct = v => ((v - min) / (max - min)) * 100;
+  return `<div class="chart" style="margin-top:22px">${scenarios.map((s, i) => `
+    <div class="row">
+      <div class="name">${esc(s.label)}</div>
+      <div class="track">
+        <div class="bar ${i === 0 ? '' : s.meets_rule ? 'pass' : 'fail'}" style="width:${pct(s.remaining_living_eur)}%"></div>
+        <span class="bar-label" style="left:calc(${pct(s.remaining_living_eur)}% + 6px)">${eur(s.remaining_living_eur)} ${i === 0 ? '' : s.meets_rule ? '✓' : '✕'}</span>
+        <div class="threshold" style="left:${pct(s.threshold_eur)}%">${i === 0 ? `<span class="threshold-tag">seuil ${eur(s.threshold_eur)}</span>` : ''}</div>
+        <div class="hit" data-i="${i}"></div>
+      </div>
+    </div>`).join('')}</div>`;
+}
+
+function wireTooltips(scenarios) {
+  const tip = document.getElementById('tip');
+  document.querySelectorAll('.hit').forEach(el => {
+    el.onmousemove = e => {
+      const s = scenarios[+el.dataset.i];
+      tip.innerHTML = `<strong>${esc(s.label)}</strong><table>
+        <tr><td>Revenus</td><td>${eur(s.income_eur)}</td></tr>
+        <tr><td>− Logement</td><td>${eur(s.housing_eur)}</td></tr>
+        <tr><td>− Dépenses essentielles</td><td>${eur(s.household_essential_eur)}</td></tr>
+        <tr><td>− Crédits existants</td><td>${eur(s.existing_credit_instalments_eur)}</td></tr>
+        <tr><td>− Nouveau crédit</td><td>${eur(s.new_credit_instalment_eur)}</td></tr>
+        <tr><td><strong>= RAV</strong></td><td><strong>${eur(s.remaining_living_eur)}</strong></td></tr></table>
+        <div class="assume">${s.assumptions.map(esc).join('<br>')}</div>`;
+      tip.style.display = 'block';
+      tip.style.left = Math.min(e.clientX + 14, innerWidth - 340) + 'px';
+      tip.style.top = (e.clientY + 14) + 'px';
+    };
+    el.onmouseleave = () => tip.style.display = 'none';
+  });
+}
+
+function findingCard(f) {
+  const [icon, label, tone] = SEV[f.severity];
+  return `<article class="finding ${f.severity}">
+    <h3><span class="pill ${tone}">${icon} ${label}</span>${esc(f.title)}</h3>
+    <p>${esc(f.detail)}</p>
+    ${f.uncertainty ? `<p class="uncertain">Reste à confirmer : ${esc(f.uncertainty)}</p>` : ''}
+    ${f.action ? `<p class="todo">→ ${esc(f.action.text)}</p>` : ''}
+    <div class="chips">${f.sources.map(s => `<span class="chip">${esc(s)}</span>`).join('')}</div>
+  </article>`;
+}
+
+function incomeTable(inc) {
+  return `<div class="applicant">
+    <h3>${esc(inc.name)} — déclaré ${eur(inc.declared_eur)}, retenu <strong>${inc.retained_eur == null ? '—' : eur(inc.retained_eur)}</strong></h3>
+    <div class="scroll"><table class="data">
+      <thead><tr><th>Mois</th><th>Libellé</th><th>Montant</th><th>Score</th><th>Traitement</th></tr></thead>
+      <tbody>${inc.lines.map(l => {
+        const [t, tone] = TREAT[l.treatment];
+        return `<tr class="${l.treatment}" title="${esc(l.reason)}">
+          <td>${l.month}</td><td>${esc(l.label)}</td><td class="num">${eur(l.amount_eur)}</td>
+          <td class="num">${l.confidence.toFixed(2)}</td><td><span class="pill ${tone}">${t}</span></td></tr>`;
+      }).join('')}</tbody>
+    </table></div></div>`;
+}
+
+function docCard(d) {
+  const [label, tone] = RELIA[d.reliability];
+  const keys = ['holder_name', 'period_start', 'period_end', 'effective_from', 'iban', 'recurring_net_eur', 'one_off_bonus_eur', 'rent_eur'];
+  const fields = keys.filter(k => d.extracted[k] != null).map(k => `${k}: ${esc(d.extracted[k])}`).join(' · ');
+  return `<div class="doc">
+    <a href="/documents/${encodeURIComponent(d.filename)}" target="_blank" rel="noopener">${esc(d.filename)}</a>
+    <span class="pill ${tone}">${label}</span>
+    <div class="fields">${d.document_id} · ${fields}</div>
+  </div>`;
+}
+
+(async () => {
+  const ids = await (await fetch('/api/cases')).json();
+  document.getElementById('cases').innerHTML = ids.map(id => `<button data-id="${id}">${id}</button>`).join('');
+  document.querySelectorAll('#cases button').forEach(b => b.onclick = () => load(b.dataset.id));
+  load(ids[ids.length - 1]);
+})();
+</script>
+</body>
+</html>
