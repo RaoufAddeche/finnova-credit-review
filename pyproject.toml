@@ -1,0 +1,23 @@
+[project]
+name = "finnova-review"
+version = "1.2.0"
+description = "Credit Case Review Assistant — LLM extraction, deterministic reconciliation, agent workstation"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["case"]  # the FinNova API as supplied, kept untouched
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# FastAPI declares parameters as File()/Form() defaults by design.
+ignore = [
+    "B008",
+    # The formatter owns line length; long French messages stay unsplit to remain greppable.
+    "E501",
+]
+
+[tool.coverage.run]
+source = ["review"]
+omit = ["review/extraction/claude.py", "review/extraction/openai_provider.py", "review/evaluate.py", "review/__main__.py"]

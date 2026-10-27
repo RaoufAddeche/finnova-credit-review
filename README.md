@@ -91,6 +91,24 @@ le JSON suffit pour un « et si ». `samples/CR-303` est un dossier inédit et s
 l'outil doit le laisser passer sans faux positif, et c'est ce qu'il fait.
 Les PDF inconnus sont lus par GPT-5.5 (mode `hybrid`), en parallèle et avec un cache.
 
+## Processus de développement
+
+```
+feature/*  ──PR + CI──►  develop  ──PR de release + CI──►  main  ──CD──►  VPS  ──►  test de fumée
+```
+
+- **`main`** = production. On n'y pousse jamais directement : on y arrive par une PR de release depuis `develop`.
+- **`develop`** = intégration, branche par défaut. Chaque fonctionnalité y arrive par une PR depuis `feature/*`.
+- **CI** (`.github/workflows/ci.yml`), à chaque push et chaque PR :
+  - `lint` : `ruff check` et `ruff format --check` ;
+  - `test` : `pytest` avec couverture, **seuil bloquant à 85 %** (91 % aujourd'hui), entièrement hors ligne ;
+  - `docker` : construit l'image, démarre les deux services et vérifie une vraie revue de CR-202.
+- **CD**, quand `main` bouge et seulement si les trois jobs passent :
+  - le pipeline se connecte au VPS avec une clé SSH **limitée à une seule commande forcée** (`scripts/deploy.sh`), sans shell ni redirection ;
+  - le script récupère `main`, reconstruit, vérifie la santé de l'application et **revient automatiquement à la version précédente** si elle ne répond pas ;
+  - un test de fumée passe ensuite par Caddy : HTTPS, 401 sans identifiants, revue correcte avec.
+- Les décisions et le journal d'audit sont dans un volume : ils survivent aux déploiements.
+
 ## Lancer
 
 ```bash
@@ -99,6 +117,7 @@ make api      # terminal 1 — API FinNova fournie, :8000
 make app      # terminal 2 — console agent, http://127.0.0.1:8001
 make review   # ou en CLI : out/CR-101.json, out/CR-202.agent.json
 make test
+make lint     # ruff check + format --check
 ```
 
 Extraction via `.env` : `mock` (défaut, hors ligne), `openai` / `claude` (lecture
