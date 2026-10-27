@@ -107,6 +107,20 @@
   .doc { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
   .doc a { color: var(--accent); font-weight: 600; font-size: 14px; word-break: break-all; }
   .doc .fields { grid-column: 1 / -1; font: 12px var(--mono); color: var(--ink-2); }
+  .sandbox-bar { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin: 14px 0; }
+  .sandbox-bar label, .sandbox-grid label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .sandbox-bar label { flex-direction: row; align-items: center; gap: 8px; }
+  .sandbox-grid { display: grid; gap: 16px; }
+  @media (min-width: 900px) { .sandbox-grid { grid-template-columns: 1fr 1fr; } }
+  textarea { font: 12px/1.5 var(--mono); width: 100%; height: 320px; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); resize: vertical; }
+  select, button.primary, label.file { font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+  label.file { cursor: pointer; } label.file input { display: none; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; cursor: pointer; margin-left: auto; }
+  button.primary:disabled { opacity: .6; cursor: wait; }
+  .chip button { border: 0; background: none; color: inherit; cursor: pointer; font: inherit; padding: 0 0 0 4px; }
+  .error { color: var(--bad); font-weight: 500; margin: 0; }
+  code { font: 12px var(--mono); color: var(--ink-3); font-weight: 400; }
+  #sandbox-result:not(:empty) { margin-top: 16px; }
   footer { margin-top: 28px; color: var(--ink-3); font-size: 13px; text-align: center; }
   .loading { color: var(--ink-3); padding: 40px; text-align: center; }
 </style>
@@ -150,14 +164,14 @@ async function load(caseId) {
   render(await res.json());
 }
 
-function render(r) {
+function render(r, target = document.getElementById('main')) {
   const reviewed = r.scenarios[0];
   const [statusLabel, statusTone] = STATUS[r.budget_status];
   const ruleTone = reviewed.meets_rule ? 'ok' : 'bad';
   const firstKind = KINDS.find(([k]) => r.findings.some(f => f.kind === k && f.severity !== 'info'))?.[0] ?? 'fact';
   kindFilter = firstKind;
 
-  document.getElementById('main').innerHTML = `
+  target.innerHTML = `
     <section class="card verdict">
       <div>
         <p class="case-title">${esc(r.case_id)} · ${r.incomes.map(i => esc(i.name)).join(' & ')}</p>
@@ -211,16 +225,107 @@ function render(r) {
     </div>`;
 
   const showFindings = () => {
-    document.getElementById('findings').innerHTML = r.findings.filter(f => f.kind === kindFilter).map(findingCard).join('')
+    target.querySelector('#findings').innerHTML = r.findings.filter(f => f.kind === kindFilter).map(findingCard).join('')
       || '<p class="meta">Aucun élément.</p>';
   };
-  document.querySelectorAll('#kinds button').forEach(b => b.onclick = () => {
+  target.querySelectorAll('#kinds button').forEach(b => b.onclick = () => {
     kindFilter = b.dataset.kind;
-    document.querySelectorAll('#kinds button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    target.querySelectorAll('#kinds button').forEach(x => x.setAttribute('aria-pressed', x === b));
     showFindings();
   });
   showFindings();
-  wireTooltips([r.historical, ...r.scenarios]);
+  wireTooltips([r.historical, ...r.scenarios], target);
+}
+
+// --- Sandbox: a case that is not in the FinNova API -------------------------
+const SAMPLE = { id: 'CR-303', files: ['CR-303_bulletin_08.pdf', 'CR-303_bulletin_09.pdf', 'CR-303_releve_bancaire.pdf'] };
+let attached = [];
+
+function sandbox(ids) {
+  current = 'sandbox';
+  document.querySelectorAll('#cases button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === 'sandbox'));
+  document.getElementById('main').innerHTML = `
+    <section class="card">
+      <h2>Tester un dossier</h2>
+      <p class="meta">Collez un dossier au format des deux API FinNova et joignez ses PDF. Une pièce du manifeste non jointe
+        reprend le PDF fourni du même nom : modifier seulement le JSON suffit pour un « et si ». Les PDF inconnus sont lus par le modèle.</p>
+      <div class="sandbox-bar">
+        <label>Partir de
+          <select id="tpl">
+            <option value="sample">${SAMPLE.id} · nouveau dossier d'exemple</option>
+            ${ids.map(id => `<option value="${id}">${id}</option>`).join('')}
+          </select></label>
+        <a id="dl" class="meta" href="#">Télécharger les fichiers de l'exemple</a>
+      </div>
+      <div class="sandbox-grid">
+        <label>Dossier <code>GET /cases/{id}</code><textarea id="case-json" spellcheck="false"></textarea></label>
+        <label>Attributions <code>GET /cases/{id}/income-assignments</code><textarea id="rows-json" spellcheck="false"></textarea></label>
+      </div>
+      <div class="sandbox-bar">
+        <label class="file">Joindre des PDF<input id="pdfs" type="file" accept="application/pdf" multiple></label>
+        <div id="attached" class="chips"></div>
+        <button id="run" class="primary">Analyser</button>
+      </div>
+      <p id="sandbox-error" class="error" role="alert"></p>
+    </section>
+    <div id="sandbox-result"></div>`;
+
+  const tpl = document.getElementById('tpl');
+  const showAttached = () => {
+    document.getElementById('attached').innerHTML = attached.map((f, i) =>
+      `<span class="chip">${esc(f.name)} <button data-i="${i}" aria-label="Retirer ${esc(f.name)}">×</button></span>`).join('');
+    document.querySelectorAll('#attached button').forEach(b => b.onclick = () => { attached.splice(+b.dataset.i, 1); showAttached(); });
+  };
+  const loadTemplate = async () => {
+    attached = [];
+    const sample = tpl.value === 'sample';
+    document.getElementById('dl').style.display = sample ? '' : 'none';
+    const base = `/samples/${SAMPLE.id}/`;
+    const [caseData, rows] = sample
+      ? await Promise.all([fetch(base + 'case.json').then(r => r.json()), fetch(base + 'income_assignments.json').then(r => r.json())])
+      : await fetch(`/api/cases/${tpl.value}/raw`).then(r => r.json()).then(d => [d.case, d.income_assignments]);
+    document.getElementById('case-json').value = JSON.stringify(caseData, null, 2);
+    document.getElementById('rows-json').value = JSON.stringify(rows, null, 2);
+    if (sample) {
+      attached = await Promise.all(SAMPLE.files.map(async name =>
+        new File([await (await fetch(base + name)).blob()], name, { type: 'application/pdf' })));
+    }
+    showAttached();
+  };
+  tpl.onchange = loadTemplate;
+  document.getElementById('dl').onclick = e => {
+    e.preventDefault();
+    ['case.json', 'income_assignments.json', ...SAMPLE.files].forEach(name => {
+      const a = document.createElement('a'); a.href = `/samples/${SAMPLE.id}/${name}`; a.download = name; a.click();
+    });
+  };
+  document.getElementById('pdfs').onchange = e => {
+    for (const f of e.target.files) { attached = attached.filter(a => a.name !== f.name); attached.push(f); }
+    e.target.value = ''; showAttached();
+  };
+  document.getElementById('run').onclick = async () => {
+    const btn = document.getElementById('run'), err = document.getElementById('sandbox-error');
+    const out = document.getElementById('sandbox-result');
+    err.textContent = '';
+    const form = new FormData();
+    form.append('case', document.getElementById('case-json').value);
+    form.append('income_assignments', document.getElementById('rows-json').value);
+    attached.forEach(f => form.append('files', f));
+    btn.disabled = true; btn.textContent = 'Analyse…';
+    out.innerHTML = '<div class="loading">Lecture des pièces et rapprochement…</div>';
+    try {
+      const res = await fetch('/api/reviews', { method: 'POST', body: form });
+      const body = await res.json();
+      if (!res.ok) throw new Error(typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail));
+      render(body, out);
+      out.scrollIntoView({ behavior: 'smooth' });
+    } catch (e) {
+      out.innerHTML = ''; err.textContent = e.message;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Analyser';
+    }
+  };
+  loadTemplate();
 }
 
 function chart(scenarios) {
@@ -239,9 +344,9 @@ function chart(scenarios) {
     </div>`).join('')}</div>`;
 }
 
-function wireTooltips(scenarios) {
+function wireTooltips(scenarios, target) {
   const tip = document.getElementById('tip');
-  document.querySelectorAll('.hit').forEach(el => {
+  target.querySelectorAll('.hit').forEach(el => {
     el.onmousemove = e => {
       const s = scenarios[+el.dataset.i];
       tip.innerHTML = `<strong>${esc(s.label)}</strong><table>
@@ -298,9 +403,10 @@ function docCard(d) {
 
 (async () => {
   const ids = await (await fetch('/api/cases')).json();
-  document.getElementById('cases').innerHTML = ids.map(id => `<button data-id="${id}">${id}</button>`).join('');
-  document.querySelectorAll('#cases button').forEach(b => b.onclick = () => load(b.dataset.id));
-  load(ids[ids.length - 1]);
+  document.getElementById('cases').innerHTML = ids.map(id => `<button data-id="${id}">${id}</button>`).join('')
+    + '<button data-id="sandbox">+ Tester un dossier</button>';
+  document.querySelectorAll('#cases button').forEach(b => b.onclick = () => b.dataset.id === 'sandbox' ? sandbox(ids) : load(b.dataset.id));
+  if (location.hash === '#tester') sandbox(ids); else load(ids[ids.length - 1]);
 })();
 </script>
 </body>

@@ -1,0 +1,80 @@
+{
+  "case_id": "CR-303",
+  "status": "manual_review",
+  "created_at": "2026-10-20",
+  "purpose": "Travaux de cuisine",
+  "loan": {
+    "amount_eur": 9000,
+    "term_months": 36,
+    "monthly_instalment_eur": 270
+  },
+  "applicants": [
+    {
+      "id": "AP-303",
+      "role": "primary",
+      "name": "Julie Lambert",
+      "declared_net_monthly_income_eur": 2900,
+      "declared_employer": "Brasserie du Port SRL",
+      "primary_iban": "BE46063123456789"
+    }
+  ],
+  "employments": [
+    {
+      "applicant_id": "AP-303",
+      "employer_name": "Brasserie du Port SRL",
+      "known_salary_payers": [
+        "Brasserie du Port SRL"
+      ],
+      "employment_type": "permanent",
+      "declared_start_date": "2021-03-01",
+      "information_source": "applicant_declaration",
+      "last_updated_at": "2026-10-20"
+    }
+  ],
+  "budget": {
+    "calculated_at": "2026-10-21",
+    "income_eur": 2900,
+    "housing_eur": 750,
+    "household_essential_eur": 400,
+    "existing_credit_instalments_eur": 150,
+    "new_credit_instalment_eur": 270,
+    "remaining_living_eur": 1330,
+    "threshold_eur": 1000,
+    "meets_budget_rule": true,
+    "source": "declarations_and_previous_snapshot"
+  },
+  "commitments": {
+    "as_of": "2026-10-21",
+    "items": [
+      {
+        "id": "COM-C1",
+        "applicant_id": "AP-303",
+        "type": "consumer_credit",
+        "monthly_instalment_eur": 150,
+        "status": "active",
+        "started_at": "2025-03-01"
+      }
+    ]
+  },
+  "notes": [],
+  "documents": [
+    {
+      "id": "DOC-C-08",
+      "filename": "CR-303_bulletin_08.pdf",
+      "type": "payslip",
+      "applicant_id": "AP-303"
+    },
+    {
+      "id": "DOC-C-09",
+      "filename": "CR-303_bulletin_09.pdf",
+      "type": "payslip",
+      "applicant_id": "AP-303"
+    },
+    {
+      "id": "DOC-C-REL",
+      "filename": "CR-303_releve_bancaire.pdf",
+      "type": "bank_statement",
+      "applicant_id": "AP-303"
+    }
+  ]
+}

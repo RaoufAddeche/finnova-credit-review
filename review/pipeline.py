@@ -6,7 +6,9 @@ collect (API) -> extract (documents) -> reconcile (income) -> check
 The only non-deterministic step is extraction, and it only transcribes.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from pathlib import Path
 
 from review import budget
 from review.checks import CHECKS, Doc, ReviewContext, euros
@@ -15,34 +17,53 @@ from review.config import CASE_IDS, DOCUMENTS_DIR
 from review.extraction import ExtractionProvider, get_provider
 from review.forensics import fingerprint
 from review.income import reconcile
-from review.models import Action, DocumentCheck, Review, Scenario
+from review.models import Action, DocumentCheck, Finding, Review, Scenario
 
 SEVERITY_ORDER = {"critical": 0, "warning": 1, "info": 2}
 KIND_ORDER = {"contradiction": 0, "hypothesis": 1, "fact": 2}
 
 
 def review_case(case_id: str, client: FinNovaClient | None = None, provider: ExtractionProvider | None = None) -> Review:
+    """Review a case served by the FinNova API, its PDFs read from DOCUMENTS_DIR."""
     client = client or FinNovaClient()
-    provider = provider or get_provider()
-
-    # 1. Collect
     case = client.case(case_id)
     assignments = client.income_assignments(case_id)
-    iban_owners = {}
-    for other_id in CASE_IDS:
-        other = case if other_id == case_id else client.case(other_id)
-        for a in other["applicants"]:
-            iban_owners[a["primary_iban"]] = f"{a['name']} ({other_id})"
+    paths = {d["filename"]: DOCUMENTS_DIR / d["filename"] for d in case["documents"]}
+    return run_review(case, assignments, paths, provider or get_provider(), portfolio_ibans(client, case))
 
-    # 2. Extract
-    docs = []
-    for entry in case["documents"]:
-        path = DOCUMENTS_DIR / entry["filename"]
+
+def portfolio_ibans(client: FinNovaClient, case: dict) -> dict[str, str]:
+    """IBAN -> owner, for every applicant of the configured portfolio plus this case."""
+    owners = {}
+    for other_id in CASE_IDS:
+        if other_id == case["case_id"]:
+            continue
+        for a in client.case(other_id)["applicants"]:
+            owners[a["primary_iban"]] = f"{a['name']} ({other_id})"
+    for a in case["applicants"]:
+        owners[a["primary_iban"]] = f"{a['name']} ({case['case_id']})"
+    return owners
+
+
+def run_review(case: dict, assignments: list[dict], paths: dict[str, Path], provider: ExtractionProvider,
+               iban_owners: dict[str, str]) -> Review:
+    """The pipeline proper. Knows nothing about where the case and its PDFs came from."""
+    case_id = case["case_id"]
+
+    # 2. Extract (1. Collect is the caller's job)
+    supplied = [(e, paths[e["filename"]]) for e in case["documents"] if paths.get(e["filename"], Path()).is_file()]
+    missing = [e for e in case["documents"] if e not in [s for s, _ in supplied]]
+
+    def extract(path: Path):
         try:
-            data = provider.extract(path)
+            return provider.extract(path)
         except Exception:  # an unreadable document goes to a human, it never stops the review
-            data = None
-        docs.append(Doc(entry=entry, data=data, print_=fingerprint(path)))
+            return None
+
+    # Documents are independent: a live model reads them concurrently.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        extracted = list(pool.map(extract, [p for _, p in supplied]))
+    docs = [Doc(entry=e, data=data, print_=fingerprint(p)) for (e, p), data in zip(supplied, extracted)]
 
     # 3. Reconcile income
     incomes = {}
@@ -54,6 +75,7 @@ def review_case(case_id: str, client: FinNovaClient | None = None, provider: Ext
     # 4. Check
     ctx = ReviewContext(case=case, incomes=incomes, docs=docs, iban_owners=iban_owners)
     findings = [f for check in CHECKS for f in check(ctx)]
+    findings += _unusable_documents(missing, docs)
     findings.sort(key=lambda f: (SEVERITY_ORDER[f.severity], KIND_ORDER[f.kind]))
 
     # 5. Budget scenarios
@@ -88,6 +110,30 @@ def review_case(case_id: str, client: FinNovaClient | None = None, provider: Ext
         actions=actions,
         extraction_provider=provider.name,
     )
+
+
+def _unusable_documents(missing: list[dict], docs: list[Doc]) -> list[Finding]:
+    findings = [
+        Finding(
+            kind="fact", severity="warning",
+            title=f"Pièce absente : {entry['filename']}",
+            detail="Listée dans le manifeste du dossier mais non fournie ; aucun contrôle n'a pu porter dessus.",
+            sources=[entry["id"]],
+            action=Action(type="request_document", text=f"Obtenir la pièce {entry['id']}"),
+        )
+        for entry in missing
+    ]
+    findings += [
+        Finding(
+            kind="fact", severity="warning",
+            title=f"Pièce non lue : {d.entry['filename']}",
+            detail="L'extraction a échoué ou a été refusée ; la pièce est laissée à la lecture humaine.",
+            sources=[d.ref],
+            action=Action(type="verify", text=f"Lire {d.entry['id']} manuellement"),
+        )
+        for d in docs if d.data is None
+    ]
+    return findings
 
 
 def _scenarios(ctx: ReviewContext) -> tuple[Scenario, list[Scenario]]:

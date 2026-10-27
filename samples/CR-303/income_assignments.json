@@ -1,0 +1,56 @@
+[
+  {
+    "assignment_id": "AS-TX-C-07",
+    "applicant_id": "AP-303",
+    "month": "2026-07",
+    "amount_eur": 2900,
+    "currency": "EUR",
+    "payment_reference": "TX-C-07",
+    "payment_label": "BRASSERIE DU PORT SALAIRE 07",
+    "payer_name": "Brasserie du Port SRL",
+    "credited_account_iban": "BE46063123456789",
+    "income_type_candidate": "salary",
+    "confidence": 0.96,
+    "signals": {
+      "matches_declared_employer": true,
+      "credited_to_primary_account": true,
+      "salary_like_label": true
+    }
+  },
+  {
+    "assignment_id": "AS-TX-C-08",
+    "applicant_id": "AP-303",
+    "month": "2026-08",
+    "amount_eur": 2900,
+    "currency": "EUR",
+    "payment_reference": "TX-C-08",
+    "payment_label": "BRASSERIE DU PORT SALAIRE 08",
+    "payer_name": "Brasserie du Port SRL",
+    "credited_account_iban": "BE46063123456789",
+    "income_type_candidate": "salary",
+    "confidence": 0.96,
+    "signals": {
+      "matches_declared_employer": true,
+      "credited_to_primary_account": true,
+      "salary_like_label": true
+    }
+  },
+  {
+    "assignment_id": "AS-TX-C-09",
+    "applicant_id": "AP-303",
+    "month": "2026-09",
+    "amount_eur": 2900,
+    "currency": "EUR",
+    "payment_reference": "TX-C-09",
+    "payment_label": "BRASSERIE DU PORT SALAIRE 09",
+    "payer_name": "Brasserie du Port SRL",
+    "credited_account_iban": "BE46063123456789",
+    "income_type_candidate": "salary",
+    "confidence": 0.96,
+    "signals": {
+      "matches_declared_employer": true,
+      "credited_to_primary_account": true,
+      "salary_like_label": true
+    }
+  }
+]
