@@ -64,6 +64,33 @@ Détails qui comptent :
   (un test le vérifie). Les signaux techniques des PDF (producteur, codec,
   horodatage) sont restitués comme des signaux, pas comme des preuves.
 
+## Choix du modèle : mesuré, pas supposé
+
+`python -m review.evaluate <modèles…>` fait lire les 8 PDF à chaque modèle et
+compare chaque champ aux transcriptions de référence (`fixtures/extractions.json`).
+Un champ inventé compte comme une erreur.
+
+| Modèle | Champs justes | Documents parfaits | Latence moyenne |
+|---|---:|---:|---:|
+| **gpt-5.5** (retenu) | **100 %** | **8/8** | **3,4 s** |
+| gpt-5.4-mini | 98,3 % | 7/8 | 6,0 s |
+| gpt-5.4-nano | 98,3 % | 7/8 | 3,4 s |
+| gpt-4.1-mini | 94,9 % | 5/8 | 2,9 s |
+
+gpt-5.4-nano a lu l'IBAN du relevé `…5350747035` : c'est l'erreur à ne pas
+faire, sur le champ qui porte l'indice principal du dossier. Le volume est
+d'environ 1 800 tokens par document : c'est la précision qui tranche, pas le coût.
+La première mesure a aussi révélé une ambiguïté du schéma (salaire du relevé lu
+comme salaire de bulletin), corrigée dans les descriptions de champs.
+
+## Tester un nouveau dossier
+
+Onglet **« + Tester un dossier »** (ou `POST /api/reviews`) : le JSON des deux API
+et les PDF. Une pièce non jointe reprend le PDF fourni du même nom, donc modifier
+le JSON suffit pour un « et si ». `samples/CR-303` est un dossier inédit et sain :
+l'outil doit le laisser passer sans faux positif, et c'est ce qu'il fait.
+Les PDF inconnus sont lus par GPT-5.5 (mode `hybrid`), en parallèle et avec un cache.
+
 ## Lancer
 
 ```bash
@@ -74,15 +101,19 @@ make review   # ou en CLI : out/CR-101.json, out/CR-202.agent.json
 make test
 ```
 
-Extraction : `EXTRACTION_PROVIDER=mock` (défaut, hors ligne, transcriptions
-saisies à la main), `claude` ou `openai` (lecture des PDF par le modèle), via `.env`.
+Extraction via `.env` : `mock` (défaut, hors ligne), `openai` / `claude` (lecture
+des PDF par le modèle), ou `hybrid` (références pour les pièces fournies, modèle pour
+les PDF téléversés : le mode de la démo en ligne).
+
+Démo en ligne : voir [DEPLOY.md](DEPLOY.md).
 
 ## Structure
 
 | Fichier | Rôle |
 |---|---|
 | `review/client.py` | Les deux ressources de l'API FinNova, rien d'autre |
-| `review/extraction/` | Frontière IA : schéma, prompt, providers mock / Claude / OpenAI |
+| `review/extraction/` | Frontière IA : schéma, prompt, providers mock / Claude / OpenAI / hybride |
+| `review/evaluate.py` | Banc d'évaluation de l'extraction, modèle par modèle |
 | `review/forensics.py` | Empreinte technique des PDF, sans IA |
 | `review/income.py` | Revenus retenus, ponctuels et écartés, avec la raison |
 | `review/checks.py` | Un contrôle = une fonction pure ; un ajout = une ligne dans `CHECKS` |
@@ -92,9 +123,8 @@ saisies à la main), `claude` ou `openai` (lecture des PDF par le modèle), via 
 
 ## Limites et suite
 
-- **Extraction** : mesurer la précision du provider IA contre les transcriptions
-  de référence (`fixtures/extractions.json` sert déjà de jeu d'évaluation), et
-  envoyer en revue humaine tout champ illisible.
+- **Extraction** : élargir le jeu d'évaluation (8 pièces aujourd'hui) avec de
+  vrais scans dégradés avant toute conclusion sur la précision en production.
 - **Sources externes** : centrale des crédits, vérification d'IBAN et contact
   employeur sont aujourd'hui proposés comme actions, pas automatisés.
 - **Traçabilité** : historiser chaque revue (entrées, version des règles, sorties)

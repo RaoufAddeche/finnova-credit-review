@@ -1,0 +1,9 @@
+.git
+.venv
+.env
+.cache
+out
+volumes
+tests
+__pycache__
+*.pyc

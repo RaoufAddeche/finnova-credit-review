@@ -1,0 +1,33 @@
+# Production on the shared VPS: see DEPLOY.md.
+# No port is published on the host; portfolio-caddy is the only entrypoint.
+services:
+  finnova-api:
+    build: .
+    image: finnova-review:latest
+    container_name: finnova-api
+    working_dir: /app/case
+    command: uvicorn api.server:app --host 0.0.0.0 --port 8000
+    networks: [finnova_net]
+    mem_limit: 192m
+    restart: unless-stopped
+
+  finnova-review:
+    image: finnova-review:latest
+    container_name: finnova-review
+    command: uvicorn review.app:app --host 0.0.0.0 --port 8001
+    env_file: .env
+    environment:
+      FINNOVA_API_URL: http://finnova-api:8000
+      # Reference transcriptions for the bundled PDFs, GPT-5.5 for uploads.
+      EXTRACTION_PROVIDER: hybrid
+    volumes:
+      - ./volumes/cache:/app/.cache
+    networks: [finnova_net, portfolio_portfolio_net]
+    depends_on: [finnova-api]
+    mem_limit: 320m
+    restart: unless-stopped
+
+networks:
+  finnova_net:
+  portfolio_portfolio_net:
+    external: true
