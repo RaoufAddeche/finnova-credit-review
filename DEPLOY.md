@@ -46,6 +46,7 @@ finnova.46.225.117.160.sslip.io {
 	basic_auth {
 		frederic <bcrypt-hash>
 		sylvain <bcrypt-hash>
+		raouf <bcrypt-hash>
 	}
 	reverse_proxy finnova-review:8001
 }

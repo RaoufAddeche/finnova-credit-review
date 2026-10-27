@@ -121,6 +121,17 @@ Démo en ligne : voir [DEPLOY.md](DEPLOY.md).
 | `review/pipeline.py` | Orchestration, scénarios, actions, synthèse |
 | `review/app.py` + `static/` | Console agent |
 
+## Ce qui n'a pas marché du premier coup
+
+| Problème | Comment je l'ai vu | Ce que j'en ai tiré |
+|---|---|---|
+| J'ai d'abord lu l'IBAN de l'attestation comme celui de la cliente de CR-101 (`…7034`). C'était `…7035`, un chiffre plus loin. | En zoomant sur le PDF pour saisir les transcriptions de référence | On ne compare pas des IBAN à l'œil : le code vérifie la clé mod-97, et c'est ce contrôle qui montre que le numéro ne peut pas exister. |
+| Les quatre modèles rangeaient le salaire vu sur le relevé dans `recurring_net_eur`. | Le banc d'évaluation : la même erreur chez tous les modèles | Une erreur commune à tous les modèles vient souvent du schéma. J'ai précisé les descriptions de champs, et GPT-5.5 est passé à 100 %. |
+| Le producteur du relevé s'affichait `ReportLab … \(opensource\` | En relisant le rapport | Les chaînes PDF échappent leurs parenthèses : l'expression régulière a été corrigée. |
+| La même anomalie d'IBAN produisait deux alertes (une par pièce) | Dans la console, en me mettant à la place de l'agent | Le bruit coûte de l'attention : une alerte par IBAN, qui liste les pièces concernées. |
+| L'endpoint d'envoi de PDF plantait au démarrage | Les tests : `python-multipart` manquait | La dépendance a été ajoutée et l'endpoint est testé. |
+| Le premier test en production renvoyait une erreur 422 | Les logs du conteneur | L'erreur venait de ma commande `curl` (`@` envoie un fichier, `<` un texte), pas de l'application. Il faut lire la réponse avant de corriger le code. |
+
 ## Limites et suite
 
 - **Extraction** : élargir le jeu d'évaluation (8 pièces aujourd'hui) avec de
