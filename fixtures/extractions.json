@@ -1,0 +1,170 @@
+{
+  "CR-101_bulletin_aout.pdf": {
+    "issuer": "Atelier Nord SRL",
+    "holder_name": "Camille Moreau",
+    "period_start": "01/08/2026",
+    "period_end": "31/08/2026",
+    "issued_at": null,
+    "effective_from": null,
+    "iban": null,
+    "recurring_net_eur": 2320,
+    "one_off_bonus_eur": 0,
+    "net_paid_eur": 2320,
+    "rent_eur": null,
+    "previous_rent_eur": null,
+    "other_lines": [],
+    "other_fields": []
+  },
+  "CR-101_bulletin_septembre.pdf": {
+    "issuer": "Atelier Nord SRL",
+    "holder_name": "Camille Moreau",
+    "period_start": "01/09/2026",
+    "period_end": "30/09/2026",
+    "issued_at": null,
+    "effective_from": null,
+    "iban": null,
+    "recurring_net_eur": 2320,
+    "one_off_bonus_eur": 330,
+    "net_paid_eur": 2650,
+    "rent_eur": null,
+    "previous_rent_eur": null,
+    "other_lines": [],
+    "other_fields": []
+  },
+  "CR-101_loyer_octobre.pdf": {
+    "issuer": "Residence Canal",
+    "holder_name": "Camille Moreau",
+    "period_start": null,
+    "period_end": null,
+    "issued_at": null,
+    "effective_from": "01/10/2026",
+    "iban": null,
+    "recurring_net_eur": null,
+    "one_off_bonus_eur": null,
+    "net_paid_eur": null,
+    "rent_eur": 720,
+    "previous_rent_eur": 600,
+    "other_lines": [],
+    "other_fields": [
+      {
+        "label": "Bien",
+        "value": "Rue de la Verrerie 12, 4000"
+      },
+      {
+        "label": "Référence locative",
+        "value": "LOC-101-2026"
+      }
+    ]
+  },
+  "CR-202_bulletin_Thomas_aout.pdf": {
+    "issuer": "Orion Logistics SRL",
+    "holder_name": "Thomas Bernard",
+    "period_start": "01/08/2026",
+    "period_end": "31/08/2026",
+    "issued_at": null,
+    "effective_from": null,
+    "iban": null,
+    "recurring_net_eur": 2600,
+    "one_off_bonus_eur": 0,
+    "net_paid_eur": 2600,
+    "rent_eur": null,
+    "previous_rent_eur": null,
+    "other_lines": [],
+    "other_fields": []
+  },
+  "CR-202_bulletin_Thomas_septembre.pdf": {
+    "issuer": "Orion Logistics SRL",
+    "holder_name": "Thomas Bernard",
+    "period_start": "01/09/2026",
+    "period_end": "30/09/2026",
+    "issued_at": null,
+    "effective_from": null,
+    "iban": null,
+    "recurring_net_eur": 2600,
+    "one_off_bonus_eur": 250,
+    "net_paid_eur": 2850,
+    "rent_eur": null,
+    "previous_rent_eur": null,
+    "other_lines": [],
+    "other_fields": []
+  },
+  "CR-202_bulletin_Nora_septembre.pdf": {
+    "issuer": "Azur Services SA",
+    "holder_name": "Nora Petit",
+    "period_start": "01/09/2026",
+    "period_end": "30/09/2026",
+    "issued_at": null,
+    "effective_from": null,
+    "iban": null,
+    "recurring_net_eur": 1950,
+    "one_off_bonus_eur": 0,
+    "net_paid_eur": 1950,
+    "rent_eur": null,
+    "previous_rent_eur": null,
+    "other_lines": [],
+    "other_fields": []
+  },
+  "CR-202_attestation_employeur.pdf": {
+    "issuer": "Azur Services SA",
+    "holder_name": "Nora Petit",
+    "period_start": null,
+    "period_end": null,
+    "issued_at": "03/10/2026",
+    "effective_from": "01/07/2026",
+    "iban": "BE68539007547035",
+    "recurring_net_eur": 2450,
+    "one_off_bonus_eur": null,
+    "net_paid_eur": null,
+    "rent_eur": null,
+    "previous_rent_eur": null,
+    "other_lines": [],
+    "other_fields": [
+      {
+        "label": "Signataire",
+        "value": "Service RH / Azur Services"
+      },
+      {
+        "label": "Numéro interne",
+        "value": "RH-2026-NP-04"
+      }
+    ]
+  },
+  "CR-202_releve_bancaire.pdf": {
+    "issuer": "Banque Rivage",
+    "holder_name": "Nora Petit",
+    "period_start": "01/09/2026",
+    "period_end": "31/09/2026",
+    "issued_at": null,
+    "effective_from": null,
+    "iban": "BE68539007547035",
+    "recurring_net_eur": null,
+    "one_off_bonus_eur": null,
+    "net_paid_eur": null,
+    "rent_eur": null,
+    "previous_rent_eur": null,
+    "other_lines": [
+      {
+        "label": "Salaire entrant, période 09",
+        "amount_eur": 1950
+      },
+      {
+        "label": "Financement auto 12/09",
+        "amount_eur": -430
+      },
+      {
+        "label": "Financement auto 12/10",
+        "amount_eur": -430
+      }
+    ],
+    "other_fields": [
+      {
+        "label": "Date de clôture annoncée",
+        "value": "31/09/2026"
+      },
+      {
+        "label": "Référence du relevé",
+        "value": "BR-SEP26-2881"
+      }
+    ]
+  }
+}
