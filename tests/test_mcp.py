@@ -59,8 +59,13 @@ def test_unknown_case_names_the_valid_ids():
 
 def test_no_tool_can_write():
     tools = asyncio.run(mcp_server.mcp.list_tools())
-    assert {t.name for t in tools} == {"list_cases", "review_case", "get_findings",
-                                       "get_budget_scenarios", "get_income_reconciliation"}
+    assert {t.name for t in tools} == {
+        "list_cases",
+        "review_case",
+        "get_findings",
+        "get_budget_scenarios",
+        "get_income_reconciliation",
+    }
     for tool in tools:
         assert not any(word in tool.name.lower() for word in WRITE_WORDS), tool.name
         assert tool.annotations.read_only_hint is True

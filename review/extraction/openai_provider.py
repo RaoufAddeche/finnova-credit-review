@@ -37,10 +37,16 @@ class OpenAIProvider(ExtractionProvider):
             model=self.model,
             messages=[
                 {"role": "system", "content": EXTRACTION_PROMPT},
-                {"role": "user", "content": [
-                    {"type": "file", "file": {"filename": pdf_path.name, "file_data": f"data:application/pdf;base64,{data}"}},
-                    {"type": "text", "text": "Transcribe this document."},
-                ]},
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "file",
+                            "file": {"filename": pdf_path.name, "file_data": f"data:application/pdf;base64,{data}"},
+                        },
+                        {"type": "text", "text": "Transcribe this document."},
+                    ],
+                },
             ],
             response_format=DocumentExtraction,
             **options,

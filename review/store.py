@@ -14,7 +14,7 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from review.config import ROOT
@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS audit (
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def digest(review_json: str) -> str:
@@ -94,8 +94,10 @@ class Store:
             db.close()
 
     def _audit(self, db, case_id: str, actor: str, event: str, detail: str) -> None:
-        db.execute("INSERT INTO audit (case_id, at, actor, event, detail) VALUES (?, ?, ?, ?, ?)",
-                   (case_id, now(), actor, event, detail))
+        db.execute(
+            "INSERT INTO audit (case_id, at, actor, event, detail) VALUES (?, ?, ?, ?, ?)",
+            (case_id, now(), actor, event, detail),
+        )
 
     def record_view(self, case_id: str, actor: str) -> None:
         with self._db() as db:
@@ -108,13 +110,20 @@ class Store:
         if len(reason) < 10:
             raise ValueError("Le motif est obligatoire (10 caractères au moins).")
         row = {
-            "case_id": case_id, "decision": decision, "reason": reason, "actor": actor,
-            "created_at": now(), "rules_version": RULES_VERSION, "review_digest": digest(review_json),
+            "case_id": case_id,
+            "decision": decision,
+            "reason": reason,
+            "actor": actor,
+            "created_at": now(),
+            "rules_version": RULES_VERSION,
+            "review_digest": digest(review_json),
         }
         with self._db() as db:
             db.execute(
                 "INSERT INTO decisions (case_id, decision, reason, actor, created_at, rules_version, review_digest) "
-                "VALUES (:case_id, :decision, :reason, :actor, :created_at, :rules_version, :review_digest)", row)
+                "VALUES (:case_id, :decision, :reason, :actor, :created_at, :rules_version, :review_digest)",
+                row,
+            )
             self._audit(db, case_id, actor, "decision", f"{DECISIONS[decision]} — {reason}")
         return row
 
@@ -128,18 +137,23 @@ class Store:
             db.execute(
                 "INSERT INTO action_states VALUES (?, ?, ?, ?, ?) ON CONFLICT (case_id, action_key) "
                 "DO UPDATE SET done = excluded.done, actor = excluded.actor, updated_at = excluded.updated_at",
-                (case_id, key, int(done), actor, now()))
+                (case_id, key, int(done), actor, now()),
+            )
             self._audit(db, case_id, actor, "action_done" if done else "action_reopened", text)
 
     def action_states(self, case_id: str) -> dict[str, dict]:
         with self._db() as db:
             rows = db.execute("SELECT * FROM action_states WHERE case_id = ?", (case_id,)).fetchall()
-        return {r["action_key"]: {"done": bool(r["done"]), "actor": r["actor"], "updated_at": r["updated_at"]} for r in rows}
+        return {
+            r["action_key"]: {"done": bool(r["done"]), "actor": r["actor"], "updated_at": r["updated_at"]} for r in rows
+        }
 
     def audit(self, case_id: str, limit: int = 200) -> list[dict]:
         with self._db() as db:
-            rows = db.execute("SELECT at, actor, event, detail FROM audit WHERE case_id = ? ORDER BY id DESC LIMIT ?",
-                              (case_id, limit)).fetchall()
+            rows = db.execute(
+                "SELECT at, actor, event, detail FROM audit WHERE case_id = ? ORDER BY id DESC LIMIT ?",
+                (case_id, limit),
+            ).fetchall()
         return [dict(r) for r in rows]
 
     def log(self, case_id: str, actor: str, event: str, detail: str) -> None:

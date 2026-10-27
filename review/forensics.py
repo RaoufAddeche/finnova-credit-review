@@ -53,7 +53,9 @@ def outlier_signals(target: PdfFingerprint, peers: list[PdfFingerprint]) -> list
 
     producer = majority("producer")
     if target.producer != producer:
-        signals.append(f"Logiciel producteur « {target.producer or 'absent'} » au lieu de « {producer} » pour les autres pièces")
+        signals.append(
+            f"Logiciel producteur « {target.producer or 'absent'} » au lieu de « {producer} » pour les autres pièces"
+        )
     codec = majority("image_codec")
     if target.image_codec != codec:
         signals.append(f"Image encodée en {target.image_codec}, les autres pièces en {codec}")

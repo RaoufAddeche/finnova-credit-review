@@ -28,13 +28,18 @@ class ClaudeProvider(ExtractionProvider):
             # Transcription is easy for the model: low effort keeps it fast and cheap.
             output_config={"effort": "low"},
             system=EXTRACTION_PROMPT,
-            messages=[{
-                "role": "user",
-                "content": [
-                    {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": data}},
-                    {"type": "text", "text": "Transcribe this document."},
-                ],
-            }],
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "document",
+                            "source": {"type": "base64", "media_type": "application/pdf", "data": data},
+                        },
+                        {"type": "text", "text": "Transcribe this document."},
+                    ],
+                }
+            ],
             output_format=DocumentExtraction,
         )
         if response.stop_reason == "refusal" or response.parsed_output is None:

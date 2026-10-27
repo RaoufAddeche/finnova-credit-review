@@ -33,16 +33,20 @@ def render(review: Review, decisions: list[dict], action_states: dict, actor: st
         items = [f for f in review.findings if f.kind == kind]
         if not items:
             continue
-        findings += f"<h3>{label}</h3><ol>" + "".join(
-            f"<li><b>[{SEVERITY[f.severity]}] {e(f.title)}</b><br>{e(f.detail)}"
-            + (f"<br><i>Reste à confirmer : {e(f.uncertainty)}</i>" if f.uncertainty else "")
-            + f"<br><span class=src>Sources : {e(', '.join(f.sources))}</span></li>"
-            for f in items
-        ) + "</ol>"
+        findings += (
+            f"<h3>{label}</h3><ol>"
+            + "".join(
+                f"<li><b>[{SEVERITY[f.severity]}] {e(f.title)}</b><br>{e(f.detail)}"
+                + (f"<br><i>Reste à confirmer : {e(f.uncertainty)}</i>" if f.uncertainty else "")
+                + f"<br><span class=src>Sources : {e(', '.join(f.sources))}</span></li>"
+                for f in items
+            )
+            + "</ol>"
+        )
     incomes = "".join(
         f"<tr><td>{e(i.name)}</td><td class=num>{euros(i.declared_eur)}</td>"
         f"<td class=num><b>{euros(i.retained_eur) if i.retained_eur is not None else '—'}</b></td>"
-        f"<td>{e('; '.join(f'{l.label} {euros(l.amount_eur)} : {l.reason}' for l in i.lines if l.treatment != 'recurring')) or '—'}</td></tr>"
+        f"<td>{e('; '.join(f'{line.label} {euros(line.amount_eur)} : {line.reason}' for line in i.lines if line.treatment != 'recurring')) or '—'}</td></tr>"
         for i in review.incomes
     )
     documents = "".join(
@@ -55,11 +59,17 @@ def render(review: Review, decisions: list[dict], action_states: dict, actor: st
     )
     if decisions:
         last = decisions[0]
-        decision = (f"<p><b>{e(DECISIONS[last['decision']])}</b> — {e(last['actor'])}, {e(last['created_at'])}</p>"
-                    f"<p>Motif : {e(last['reason'])}</p>"
-                    f"<p class=src>Règles {e(last['rules_version'])} · empreinte {e(last['review_digest'])}"
-                    + (" · <b>la revue a changé depuis cette décision</b>"
-                       if last["review_digest"] != digest(review.model_dump_json()) else "") + "</p>")
+        decision = (
+            f"<p><b>{e(DECISIONS[last['decision']])}</b> — {e(last['actor'])}, {e(last['created_at'])}</p>"
+            f"<p>Motif : {e(last['reason'])}</p>"
+            f"<p class=src>Règles {e(last['rules_version'])} · empreinte {e(last['review_digest'])}"
+            + (
+                " · <b>la revue a changé depuis cette décision</b>"
+                if last["review_digest"] != digest(review.model_dump_json())
+                else ""
+            )
+            + "</p>"
+        )
     else:
         decision = "<p>Aucune décision enregistrée à ce jour.</p>"
 
